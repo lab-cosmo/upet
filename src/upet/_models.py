@@ -4,16 +4,17 @@ import re
 import warnings
 from functools import lru_cache
 from pathlib import Path
-from typing import List, Optional, Tuple, Union
+from typing import List, Literal, Optional, Tuple, Union
 
 import torch
 from huggingface_hub import HfApi, hf_hub_download
 from metatomic.torch import AtomisticModel
+from metatomic.torch.dftd3 import DFTD3
 from metatrain.utils.io import load_model as load_metatrain_model
 from packaging.version import Version
 
 from ._metadata import get_upet_metadata
-from ._version import DEPRECATED_MODELS
+from ._version import D3BJ_DAMPING_PARAMETERS, DEPRECATED_MODELS, UPET_D3_MODELS
 
 
 CHECKPOINT_NAME_PATTERN = re.compile(
@@ -222,12 +223,17 @@ def _get_upet_exported_atomistic_model(
     size: Optional[str] = None,
     version: Optional[Union[str, Version]] = "latest",
     checkpoint_path: Optional[Union[str, Path]] = None,
+    dispersion: Optional[Literal["d3"]] = None,
 ) -> AtomisticModel:
     """
     Internal helper to load a UPET AtomisticModel without caching or TorchScript.
 
     This function is separate from get_upet() to allow for caching and post-processing
     in the public API function.
+
+    With ``dispersion="d3"``, the energy of the returned model includes a DFT-D3(BJ)
+    dispersion correction, with the functional and cutoff that ``UPET_D3_MODELS``
+    gives for the model.
     """
     assert model is None or isinstance(model, str)
     assert size is None or isinstance(size, str)
@@ -245,6 +251,22 @@ def _get_upet_exported_atomistic_model(
 
         size, version, path = _resolve_and_download_checkpoint(model, size, version)
 
+    d3_settings = None
+    if dispersion is not None:
+        if dispersion != "d3":
+            raise ValueError(
+                f"Unknown dispersion correction '{dispersion}', the only supported "
+                "one is 'd3'"
+            )
+        d3_settings = UPET_D3_MODELS.get(f"{model}-{size}")
+        if d3_settings is None:
+            raise ValueError(
+                f"The D3 dispersion correction is not available for the model "
+                f"'{model}-{size}'. It is available for: {sorted(UPET_D3_MODELS)}. "
+                "To add it to other models yourself, see "
+                "https://lab-cosmo.github.io/upet/latest/usage/ase.html#ase-dispersion"
+            )
+
     with warnings.catch_warnings():
         warnings.filterwarnings(
             action="ignore",
@@ -258,7 +280,15 @@ def _get_upet_exported_atomistic_model(
             model=model, size=size, version=str(version)
         )
 
-    return loaded_model.export()
+    exported_model = loaded_model.export()
+    if d3_settings is None:
+        return exported_model
+
+    return DFTD3.wrap(
+        exported_model,
+        damping_params={"energy": D3BJ_DAMPING_PARAMETERS[d3_settings["functional"]]},
+        cutoff=d3_settings["cutoff"],
+    )
 
 
 def get_upet(
@@ -267,6 +297,7 @@ def get_upet(
     size: Optional[str] = None,
     version: Optional[Union[str, Version]] = "latest",
     checkpoint_path: Optional[Union[str, Path]] = None,
+    dispersion: Optional[Literal["d3"]] = None,
 ) -> AtomisticModel:
     """Get a metatomic ``AtomisticModel`` for a UPET MLIP.
 
@@ -279,9 +310,16 @@ def get_upet(
         If the filename follows standard naming (e.g., "pet-mad-s-v1.0.2.ckpt"),
         model/size/version are extracted automatically, while the `model` and
         `version` parameters are ignored.
+    :param dispersion: set to ``"d3"`` to add a DFT-D3(BJ) dispersion correction to
+        the energy. Only available for some models, see :ref:`models`. The model
+        must be known, so a ``checkpoint_path`` has to follow the standard naming.
     """
     exported_model = _get_upet_exported_atomistic_model(
-        model=model, size=size, version=version, checkpoint_path=checkpoint_path
+        model=model,
+        size=size,
+        version=version,
+        checkpoint_path=checkpoint_path,
+        dispersion=dispersion,
     )
 
     # TorchScript the inner model
@@ -304,6 +342,7 @@ def save_upet(
     version: Optional[str] = "latest",
     checkpoint_path: Optional[Union[str, Path]] = None,
     output: Optional[Union[str, Path]] = None,
+    dispersion: Optional[Literal["d3"]] = None,
 ):
     """
     Save the UPET model to a TorchScript file. These files can be used with
@@ -314,21 +353,29 @@ def save_upet(
     :param version: UPET version to use. Defaults to the latest stable version.
     :param checkpoint_path: path to a checkpoint file to load the model from.
     :param output: path for the output model. Defaults to "{model}-{size}-v{version}.pt"
-        or "model.pt" for non-standard checkpoint names.
+        (with a "-d3" suffix before the extension when ``dispersion="d3"``) or
+        "model.pt" for non-standard checkpoint names.
+    :param dispersion: set to ``"d3"`` to add a DFT-D3(BJ) dispersion correction to
+        the energy, see :func:`get_upet`.
     """
     exported_model = _get_upet_exported_atomistic_model(
-        model=model, size=size, version=version, checkpoint_path=checkpoint_path
+        model=model,
+        size=size,
+        version=version,
+        checkpoint_path=checkpoint_path,
+        dispersion=dispersion,
     )
 
     if output is None:
+        suffix = "" if dispersion is None else f"-{dispersion}"
         if checkpoint_path is not None:
             model, size, version = parse_checkpoint_filename(str(checkpoint_path))
             if model and size and version:
-                output = f"{model}-{size}-v{version}.pt"
+                output = f"{model}-{size}-v{version}{suffix}.pt"
             else:
                 output = "model.pt"
         elif model and size:
-            output = f"{model}-{size}-v{version}.pt"
+            output = f"{model}-{size}-v{version}{suffix}.pt"
         else:
             output = "model.pt"
 

@@ -1,7 +1,7 @@
 import os
 
 import pytest
-from metatomic.torch import AtomisticModel
+from metatomic.torch import AtomisticModel, load_atomistic_model
 
 from upet._models import (
     get_available_models,
@@ -12,7 +12,7 @@ from upet._models import (
     save_upet,
     upet_resolve_model,
 )
-from upet._version import UPET_AVAILABLE_MODELS
+from upet._version import UPET_AVAILABLE_MODELS, UPET_D3_MODELS
 
 
 @pytest.mark.parametrize("size", ["s", "m", "l", "xl", "xs", "xxs"])
@@ -102,3 +102,12 @@ def test_save_upet(tmp_path):
     save_upet(model="pet-mad", size="xs", output=output_path)
     assert os.path.isfile(output_path)
     assert os.path.getsize(output_path) > 0
+
+
+def test_save_upet_d3(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    save_upet(model="pet-sol", size="xs", version="1.0.0", dispersion="d3")
+
+    saved = load_atomistic_model("pet-sol-xs-v1.0.0-d3.pt")
+    cutoffs = [options.cutoff for options in saved.requested_neighbor_lists()]
+    assert UPET_D3_MODELS["pet-sol-xs"]["cutoff"] in cutoffs

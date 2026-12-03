@@ -54,6 +54,11 @@ The following pre-trained UPET models are available:
      - S
      - organic molecular crystals (12 elements)
      - CSD subsample
+   * - PET-SOL
+     - r2SCAN
+     - XS, S
+     - solvents and solutions (TBD)
+     - OMat → MAD-1.5 → MAD-SOL
 
 Recommended usage:
 
@@ -68,6 +73,7 @@ Recommended usage:
   electrolytes.
 - **PET-MOLS** for organic molecular crystals, in particular NMR
   crystallography.
+- **PET-SOL** for solvents and solutions.
 
 What's new in PET-MAD-1.6
 -------------------------
@@ -239,10 +245,32 @@ corresponding force and stress quantities through
 - ``pet-mad-s`` v1.0.2
 - ``pet-mols-s`` v1.0.0
 - ``pet-mols-s`` v1.1.0
+- ``pet-sol-xs`` v1.0.0
+- ``pet-sol-s`` v1.0.0
 
 Calling these methods on other checkpoints will raise an error;
 :py:attr:`~upet.ase.UPETCalculator.supports_uncertainty` tells whether
 the model at hand provides them.
+
+Dispersion correction
+---------------------
+
+The following models can be combined with a built-in DFT-D3(BJ) dispersion
+correction through ``dispersion="d3"`` (see :ref:`ase-dispersion` for usage), using the damping parameters of their reference functional:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 35 35
+
+   * - Model
+     - Damping parameters
+     - Dispersion cutoff (Å)
+   * - ``pet-sol-xs``
+     - r2SCAN-D3(BJ)
+     - 15
+   * - ``pet-sol-s``
+     - r2SCAN-D3(BJ)
+     - 20
 
 Non-conservative forces
 -----------------------

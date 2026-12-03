@@ -4,6 +4,11 @@ Changelog
 Unreleased changes
 ------------------
 
+- Added the PET-SOL models (sizes XS and S), with LLPR uncertainty heads.
+- Added a ``dispersion="d3"`` option to :py:class:`~upet.ase.UPETCalculator`,
+  :py:func:`~upet.get_upet` and :py:func:`~upet.save_upet`, which adds a
+  DFT-D3(BJ) dispersion correction to the models that support it (currently
+  PET-SOL).
 - Fixed :py:class:`~upet.ase.UPETCalculator` leaking stale per-atom results
   across structures when ``rotational_average_order`` is set (#165).
 - Fixed :py:class:`~upet.ase.UPETCalculator` returning cached results when only

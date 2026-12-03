@@ -247,33 +247,56 @@ on the calculator's ``results`` dictionary:
    stresses_rot_std = calculator.results["stresses_rot_std"]
 
 
+.. _ase-dispersion:
+
 Empirical dispersion corrections (D3)
 -------------------------------------
 
-You can combine the UPET calculator with the torch-based D3 dispersion
-correction of `pfnet-research <https://github.com/pfnet-research/torch-dftd>`_,
-``torch-dftd``. Install it inside your UPET environment:
+Some models come with a built-in DFT-D3(BJ) dispersion correction, which
+uses the damping parameters of the functional the model was trained on (see
+:ref:`models`). Request it with ``dispersion="d3"``:
 
-.. code-block:: bash
+.. code-block:: python
 
-   pip install torch-dftd
+   from upet.ase import UPETCalculator
 
-Then combine both calculators with ``ase.calculators.mixing.SumCalculator``:
+   calculator = UPETCalculator(model="pet-sol-s", dispersion="d3", device="cpu")
+
+The correction is added to the energy, and hence to the conservative forces
+and stress. The non-conservative forces and stress, and the energy, forces
+and stress ensembles, do not include it, and the calculator warns about this
+when it is created. The uncertainties only depend on the spread of the
+ensembles, and are not affected. The same option of :py:func:`upet.get_upet`
+and :py:func:`upet.save_upet` gives a corrected model for the other engines,
+with the same limitations.
+
+For the other models, wrap the model with the same DFT-D3(BJ) implementation
+from ``metatomic``, :py:class:`metatomic.torch.dftd3.DFTD3`, giving the
+damping parameters of the functional the model was trained on, and evaluate
+it with :py:class:`metatomic_ase.MetatomicCalculator`:
 
 .. code-block:: python
 
    import torch
-   from ase.calculators.mixing import SumCalculator
-   from torch_dftd.torch_dftd3_calculator import TorchDFTD3Calculator
-   from upet.ase import UPETCalculator
+   from metatomic.torch.dftd3 import DFTD3
+   from metatomic_ase import MetatomicCalculator
+   from upet import get_upet
 
    device = "cuda" if torch.cuda.is_available() else "cpu"
 
-   calc_upet = UPETCalculator(model="pet-mad-s", version="1.6.0", device=device)
-   dft_d3 = TorchDFTD3Calculator(device=device, xc="r2scan", damping="bj")
+   model = get_upet(model="pet-mad", size="s", version="1.6.0")
+   # r2SCAN-D3(BJ) damping parameters, in atomic units
+   r2scan_d3bj = {"a1": 0.49484001, "a2": 5.73083694, "s8": 0.78981345}
+   model = DFTD3.wrap(model, damping_params={"energy": r2scan_d3bj})
 
-   combined_calc = SumCalculator([calc_upet, dft_d3])
-   atoms.calc = combined_calc
+   atoms.calc = MetatomicCalculator(model, device=device)
+
+The damping parameters of other functionals are listed in the `parameter table
+of simple-dftd3
+<https://github.com/dftd3/simple-dftd3/blob/main/assets/parameters.toml>`_.
+The dispersion cutoff defaults to 50 Bohr (about 26.5 Å), and can be lowered
+with the ``cutoff`` argument of ``DFTD3.wrap`` to make the evaluation cheaper.
+Only the energy, and hence the conservative forces and stress, is corrected.
 
 
 .. _ase-pet-mad-dos:

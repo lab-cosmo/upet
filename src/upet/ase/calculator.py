@@ -61,6 +61,7 @@ class UPETCalculator(ase.calculators.calculator.Calculator):
         non_conservative: Union[bool, Literal["forces", "stress"]] = False,
         uncertainty_threshold: Optional[float] = 0.1,
         check_consistency: bool = False,
+        dispersion: Optional[Literal["d3"]] = None,
     ):
         """
         :param model: PET-MLIP model to use. Required when not using checkpoint_path.
@@ -89,6 +90,8 @@ class UPETCalculator(ase.calculators.calculator.Calculator):
             - "pet-omol-l": PET-OMol model (size "l", molecules, ωB97M-V)
             - "pet-mols-s": PET-MOLS model (size "s", organic molecular crystals,
               PBE0+MBD)
+            - "pet-sol-xs": PET-SOL model (size "xs", solvents and solutions)
+            - "pet-sol-s": PET-SOL model (size "s", solvents and solutions)
         :param version: version of the model to use. Defaults to the latest stable
             version, which is 1.6.0 for the PET-MAD models.
 
@@ -144,8 +147,22 @@ class UPETCalculator(ase.calculators.calculator.Calculator):
             ``None`` to disable the check.
         :param check_consistency: whether internal consistency checks should be
             performed. Mainly for developers, defaults to False.
+        :param dispersion: set to ``"d3"`` to add a DFT-D3(BJ) dispersion correction
+            to the energy, and hence to the conservative forces and stress. Only
+            available for some models (see :ref:`models`). The non-conservative
+            forces and stress, and the uncertainty ensembles, do not include the
+            correction; a warning is given when the calculator would use them.
         """
         super().__init__()
+
+        if dispersion is not None and non_conservative:
+            warnings.warn(
+                f"`non_conservative={non_conservative}` is used with "
+                f"`dispersion='{dispersion}'`, but the dispersion correction is only "
+                "applied to the energy, and hence to the conservative forces and "
+                "stress: the non-conservative outputs do not include it.",
+                stacklevel=2,
+            )
 
         # Branch 1: Loading from a local checkpoint
         if checkpoint_path is not None:
@@ -178,6 +195,7 @@ class UPETCalculator(ase.calculators.calculator.Calculator):
                 size=size,
                 version=version,
                 checkpoint_path=checkpoint_path,
+                dispersion=dispersion,
             )
 
             # get_upet only scripts the inner model
@@ -205,6 +223,19 @@ class UPETCalculator(ase.calculators.calculator.Calculator):
             }
 
         self._quantity_keys = quantity_keys
+
+        if (
+            dispersion is not None
+            and quantity_keys["energy"]["ensemble"] in model_outputs
+        ):
+            warnings.warn(
+                f"`dispersion='{dispersion}'` is only applied to the energy, not to "
+                "the energy ensemble: the energy, forces and stress ensembles do not "
+                "include the dispersion correction, and are not centered on the "
+                "predictions. The uncertainties, which only depend on the spread of "
+                "the ensembles, are not affected.",
+                stacklevel=2,
+            )
 
         if non_conservative:
             requested_nc_quantities = (
