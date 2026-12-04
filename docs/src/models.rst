@@ -255,7 +255,7 @@ the model at hand provides them.
 Dispersion correction
 ---------------------
 
-The following models can be combined with a built-in DFT-D3(BJ) dispersion
+The following checkpoints can be combined with a built-in DFT-D3(BJ) dispersion
 correction through ``dispersion="d3"`` (see :ref:`ase-dispersion` for usage), using the damping parameters of their reference functional:
 
 .. list-table::
@@ -265,10 +265,10 @@ correction through ``dispersion="d3"`` (see :ref:`ase-dispersion` for usage), us
    * - Model
      - Damping parameters
      - Dispersion cutoff (Å)
-   * - ``pet-sol-xs``
+   * - ``pet-sol-xs`` v1.0.0
      - r2SCAN-D3(BJ)
      - 15
-   * - ``pet-sol-s``
+   * - ``pet-sol-s`` v1.0.0
      - r2SCAN-D3(BJ)
      - 20
 

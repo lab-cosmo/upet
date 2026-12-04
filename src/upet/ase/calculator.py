@@ -149,7 +149,7 @@ class UPETCalculator(ase.calculators.calculator.Calculator):
             performed. Mainly for developers, defaults to False.
         :param dispersion: set to ``"d3"`` to add a DFT-D3(BJ) dispersion correction
             to the energy, and hence to the conservative forces and stress. Only
-            available for some models (see :ref:`models`). The non-conservative
+            available for some checkpoints (see :ref:`models`). The non-conservative
             forces and stress, and the uncertainty ensembles, do not include the
             correction; a warning is given when the calculator would use them.
         """

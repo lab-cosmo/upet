@@ -252,7 +252,7 @@ on the calculator's ``results`` dictionary:
 Empirical dispersion corrections (D3)
 -------------------------------------
 
-Some models come with an optional DFT-D3(BJ) dispersion correction, which
+Some checkpoints come with an optional DFT-D3(BJ) dispersion correction, which
 uses the damping parameters of the functional the model was trained on (see
 :ref:`models`). Request it with ``dispersion="d3"``:
 

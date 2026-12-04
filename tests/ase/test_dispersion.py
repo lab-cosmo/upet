@@ -13,8 +13,8 @@ from upet.ase import UPETCalculator
 # models that support it, since different models have different D3 settings, and hence
 # different D3 energies
 D3_ENERGIES = {
-    "pet-sol-xs": -0.0300407410,
-    "pet-sol-s": -0.0300712585,
+    "pet-sol-xs-v1.0.0": -0.0300407410,
+    "pet-sol-s-v1.0.0": -0.0300712585,
 }
 
 
@@ -37,17 +37,20 @@ def test_every_d3_model_has_a_reference_energy():
     assert sorted(D3_ENERGIES) == sorted(UPET_D3_MODELS)
 
 
-@pytest.mark.parametrize("model_name", sorted(D3_ENERGIES))
-def test_d3_energy(model_name):
+@pytest.mark.parametrize("checkpoint_name", sorted(D3_ENERGIES))
+def test_d3_energy(checkpoint_name):
+    model_name, version = checkpoint_name.rsplit("-v", 1)
     atoms = ethanol()
-    atoms.calc = UPETCalculator(model=model_name, device="cpu")
+    atoms.calc = UPETCalculator(model=model_name, version=version, device="cpu")
     energy = atoms.get_potential_energy()
 
     with pytest.warns(UserWarning, match=re.escape(ENSEMBLE_WARNING)):
-        atoms.calc = UPETCalculator(model=model_name, device="cpu", dispersion="d3")
+        atoms.calc = UPETCalculator(
+            model=model_name, version=version, device="cpu", dispersion="d3"
+        )
 
     assert np.isclose(
-        atoms.get_potential_energy() - energy, D3_ENERGIES[model_name], atol=1e-6
+        atoms.get_potential_energy() - energy, D3_ENERGIES[checkpoint_name], atol=1e-6
     )
 
 
@@ -61,7 +64,12 @@ def test_d3_warns_non_conservative():
         pytest.warns(UserWarning, match=re.escape(message)),
         pytest.warns(UserWarning, match=re.escape(ENSEMBLE_WARNING)),
     ):
-        UPETCalculator(model="pet-sol-xs", dispersion="d3", non_conservative=True)
+        UPETCalculator(
+            model="pet-sol-xs",
+            version="1.0.0",
+            dispersion="d3",
+            non_conservative=True,
+        )
 
 
 def test_d3_unknown_correction():
@@ -72,10 +80,10 @@ def test_d3_unknown_correction():
 
 def test_d3_unavailable_model():
     message = (
-        "The D3 dispersion correction is not available for the model 'pet-mad-xs'. "
-        "It is available for: ['pet-sol-s', 'pet-sol-xs']. To add it to other models "
-        "yourself, see "
+        "The D3 dispersion correction is not available for the checkpoint "
+        "'pet-mad-xs-v1.5.0'. It is available for: ['pet-sol-s-v1.0.0', "
+        "'pet-sol-xs-v1.0.0']. To add it to other models yourself, see "
         "https://lab-cosmo.github.io/upet/latest/usage/ase.html#ase-dispersion"
     )
     with pytest.raises(ValueError, match=re.escape(message)):
-        UPETCalculator(model="pet-mad-xs", dispersion="d3")
+        UPETCalculator(model="pet-mad-xs", version="1.5.0", dispersion="d3")

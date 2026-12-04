@@ -233,7 +233,7 @@ def _get_upet_exported_atomistic_model(
 
     With ``dispersion="d3"``, the energy of the returned model includes a DFT-D3(BJ)
     dispersion correction, with the functional and cutoff that ``UPET_D3_MODELS``
-    gives for the model.
+    gives for the checkpoint.
     """
     assert model is None or isinstance(model, str)
     assert size is None or isinstance(size, str)
@@ -258,11 +258,12 @@ def _get_upet_exported_atomistic_model(
                 f"Unknown dispersion correction '{dispersion}', the only supported "
                 "one is 'd3'"
             )
-        d3_settings = UPET_D3_MODELS.get(f"{model}-{size}")
+        checkpoint_name = f"{model}-{size}-v{version}"
+        d3_settings = UPET_D3_MODELS.get(checkpoint_name)
         if d3_settings is None:
             raise ValueError(
-                f"The D3 dispersion correction is not available for the model "
-                f"'{model}-{size}'. It is available for: {sorted(UPET_D3_MODELS)}. "
+                f"The D3 dispersion correction is not available for the checkpoint "
+                f"'{checkpoint_name}'. It is available for: {sorted(UPET_D3_MODELS)}. "
                 "To add it to other models yourself, see "
                 "https://lab-cosmo.github.io/upet/latest/usage/ase.html#ase-dispersion"
             )

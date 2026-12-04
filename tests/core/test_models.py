@@ -110,4 +110,4 @@ def test_save_upet_d3(tmp_path, monkeypatch):
 
     saved = load_atomistic_model("pet-sol-xs-v1.0.0-d3.pt")
     cutoffs = [options.cutoff for options in saved.requested_neighbor_lists()]
-    assert UPET_D3_MODELS["pet-sol-xs"]["cutoff"] in cutoffs
+    assert UPET_D3_MODELS["pet-sol-xs-v1.0.0"]["cutoff"] in cutoffs

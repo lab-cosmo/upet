@@ -35,12 +35,12 @@ D3BJ_DAMPING_PARAMETERS = {
 }
 
 
-# Models that can be requested with ``dispersion="d3"``: the functional they were
-# trained on (a key of ``D3BJ_DAMPING_PARAMETERS``) and the dispersion-pair cutoff
-# in Å
+# Checkpoints, as ``<model>-<size>-v<version>``, that can be requested with
+# ``dispersion="d3"``: the functional they were trained on (a key of
+# ``D3BJ_DAMPING_PARAMETERS``) and the dispersion-pair cutoff in Å
 UPET_D3_MODELS: Dict[str, Dict[str, Any]] = {
-    "pet-sol-xs": {"functional": "r2scan", "cutoff": 15.0},
-    "pet-sol-s": {"functional": "r2scan", "cutoff": 20.0},
+    "pet-sol-xs-v1.0.0": {"functional": "r2scan", "cutoff": 15.0},
+    "pet-sol-s-v1.0.0": {"functional": "r2scan", "cutoff": 20.0},
 }
 
 # PET-MAD DOS
