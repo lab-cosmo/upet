@@ -129,6 +129,7 @@ filterwarnings = [
     "ignore: `torch.jit.script` is not supported in Python 3.14",
     "ignore: `torch.jit.script_method` is not supported in Python 3.14",
     "ignore: `torch.jit.save` is not supported in Python 3.14",
+    "ignore: `torch.jit.load` is not supported in Python 3.14",
     # PET-MAD v1.0 deprecation warning
     "ignore:.*is deprecated in favor of the newer PET-MAD-1.5.*:DeprecationWarning",
     # NVAlchemiOps Deprecation warning
@@ -154,4 +155,7 @@ filterwarnings = [
     # New metatomic release warnings
     "ignore: the 'features' output name is deprecated:UserWarning",
     "ignore: the 'non_conservative_forces' output name is deprecated:UserWarning",
+    # `dispersion="d3"` leaves the uncertainty outputs uncorrected, which
+    # `UPETCalculator` reports with a warning of its own
+    "ignore:DFTD3 does not currently support correcting '.*' outputs:UserWarning",
 ]
