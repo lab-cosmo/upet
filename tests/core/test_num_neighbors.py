@@ -3,7 +3,7 @@ import torch
 from metatrain.llpr import LLPRUncertaintyModel
 from metatrain.pet import PET
 
-from upet._models import _set_num_neighbors, check_num_neighbors, get_upet
+from upet._models import check_num_neighbors, get_upet, set_num_neighbors
 
 
 def _hypers(num_neighbors_adaptive=16, variable_num_neighbors_adaptive=(8, 32)):
@@ -79,21 +79,21 @@ def test_set_num_neighbors(with_llpr):
     if with_llpr:
         model = _FakeMetatrainModel(_FakeLLPR(model))
 
-    _set_num_neighbors(model, 24)
+    set_num_neighbors(model, 24)
     assert pet.calls == [(24, (8, 32))]
 
     # the default value does not touch the model
-    _set_num_neighbors(model, 16)
+    set_num_neighbors(model, 16)
     assert pet.calls == [(24, (8, 32))]
 
     with pytest.raises(ValueError):
-        _set_num_neighbors(model, 64)
+        set_num_neighbors(model, 64)
     assert len(pet.calls) == 1
 
 
 def test_set_num_neighbors_not_pet():
     with pytest.raises(ValueError, match="expected a PET model, got Linear"):
-        _set_num_neighbors(_FakeMetatrainModel(torch.nn.Linear(1, 1)), 16)
+        set_num_neighbors(_FakeMetatrainModel(torch.nn.Linear(1, 1)), 16)
 
 
 def test_get_upet_num_neighbors_out_of_range():
