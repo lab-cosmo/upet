@@ -52,7 +52,7 @@ class _FakePET(PET):
         self.hypers = hypers
         self.calls = []
 
-    def _set_num_neighbors_adaptive(self, num_neighbors, variable_range):
+    def set_num_neighbors_adaptive(self, num_neighbors, variable_range):
         self.calls.append((num_neighbors, variable_range))
 
 
