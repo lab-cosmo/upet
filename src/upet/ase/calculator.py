@@ -249,7 +249,7 @@ class UPETCalculator(ase.calculators.calculator.Calculator):
             device=device,
             variants=variants,
             non_conservative=non_conservative,
-            uncertainty_threshold=uncertainty_threshold,
+            uncertainty_threshold=uncertainty_threshold if variants is None else None,
         )
         self.implemented_properties = self.calculator.implemented_properties
 

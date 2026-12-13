@@ -273,7 +273,7 @@ def _find_pet(model: MetatrainModel) -> PET:
     return core
 
 
-def _set_num_neighbors(model: MetatrainModel, num_neighbors: int) -> None:
+def set_num_neighbors(model: MetatrainModel, num_neighbors: int) -> None:
     """Check and set the target number of neighbors of a loaded metatrain model.
 
     Must be called before exporting and scripting the model: the value is baked
@@ -288,7 +288,7 @@ def _set_num_neighbors(model: MetatrainModel, num_neighbors: int) -> None:
         return
 
     # keep the training range, so that the hypers stay consistent
-    pet._set_num_neighbors_adaptive(
+    pet.set_num_neighbors_adaptive(
         num_neighbors, pet.hypers["variable_num_neighbors_adaptive"]
     )
 
@@ -343,7 +343,7 @@ def _get_upet_exported_atomistic_model(
         )
 
     if num_neighbors is not None:
-        _set_num_neighbors(loaded_model, num_neighbors)
+        set_num_neighbors(loaded_model, num_neighbors)
 
     return loaded_model.export()
 
