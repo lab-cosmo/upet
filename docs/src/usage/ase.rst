@@ -40,6 +40,11 @@ is formed by combining the model family and the size, e.g. ``pet-mad-s``,
    energy = atoms.get_potential_energy()
    forces = atoms.get_forces()
 
+If you only need energies, pass ``do_gradients_with_energy=False`` to
+``UPETCalculator`` to skip computing forces and stress on energy requests.
+Keep the default (``True``) if you need forces or stress afterward so ASE
+can reuse the cached results.
+
 These ASE methods are ideal for single-structure evaluations, but
 inefficient when you need to run a pre-defined dataset through the model.
 For efficient batched evaluation, see :ref:`usage_metatrain` and the
