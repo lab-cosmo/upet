@@ -18,7 +18,7 @@ The following pre-trained UPET models are available:
      - r2SCAN
      - XS, S, M
      - materials, surfaces & molecules (102 elements)
-     - MAD
+     - OMat → MAD-2.0
    * - PET-MAD-1.6
      - r2SCAN
      - XS, S, M

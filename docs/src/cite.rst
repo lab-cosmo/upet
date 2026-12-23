@@ -5,8 +5,8 @@ How to cite
 
 If you find our models useful, please cite the corresponding articles.
 
-PET-MAD-1.6 and PET-MAD-1.5
----------------------------
+PET-MAD-2, PET-MAD-1.6 and PET-MAD-1.5
+--------------------------------------
 
 .. code-block:: bibtex
 

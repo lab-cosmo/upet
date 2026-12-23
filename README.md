@@ -147,7 +147,7 @@ If you found our models useful, please cite the corresponding articles. The
 full list with copy-pasteable BibTeX is also available in the
 [documentation](https://lab-cosmo.github.io/upet/latest/cite.html).
 
-PET-MAD-1.6 or PET-MAD-1.5:
+PET-MAD-2, PET-MAD-1.6 or PET-MAD-1.5:
 ```bibtex
 @misc{PET-MAD-1.6-2026,
       title={High-quality, high-information datasets for universal atomistic machine learning},
