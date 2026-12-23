@@ -20,6 +20,7 @@ from ._uncertainty import (
     UQ_ERROR_MSG,
     UQ_GRAD_ERROR_MSG,
     UQ_NC_ERROR_MSG,
+    UQ_NC_UNCALIBRATED_ERROR_MSG,
     run_direct_uq,
     run_gradient_ensemble_uq,
     stress_ensemble_to_voigt,
@@ -172,6 +173,11 @@ class UPETCalculator(ase.calculators.calculator.Calculator):
 
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=UserWarning)
+            if model_name is None:
+                # raised by metatrain for old checkpoints with uncertainties
+                warnings.filterwarnings(
+                    "default", message="the uncertainty of the per-atom target"
+                )
 
             loaded_model = get_upet(
                 model=model_name,
@@ -205,6 +211,9 @@ class UPETCalculator(ase.calculators.calculator.Calculator):
             }
 
         self._quantity_keys = quantity_keys
+        self._uncalibrated_nc_uncertainty = (
+            model_name == "pet-mad" and str(version) == "1.6.0"
+        )
 
         if non_conservative:
             requested_nc_quantities = (
@@ -433,6 +442,8 @@ class UPETCalculator(ase.calculators.calculator.Calculator):
         )
         atoms = self._resolve_atoms(atoms)
         if non_conservative or calc_nc_requested:
+            if self._uncalibrated_nc_uncertainty:
+                raise NotImplementedError(UQ_NC_UNCALIBRATED_ERROR_MSG)
             key = self._quantity_keys["non_conservative_force"]["ensemble"]
             alt_key = key.replace("non_conservative_force", "non_conservative_forces")
             if key not in self._model_outputs:
@@ -530,6 +541,8 @@ class UPETCalculator(ase.calculators.calculator.Calculator):
             calc_nc_requested if non_conservative is None else non_conservative
         )
         if non_conservative or calc_nc_requested:
+            if self._uncalibrated_nc_uncertainty:
+                raise NotImplementedError(UQ_NC_UNCALIBRATED_ERROR_MSG)
             key = self._quantity_keys["non_conservative_stress"]["ensemble"]
             if key not in self._model_outputs:
                 raise NotImplementedError(UQ_NC_ERROR_MSG.format(key="stress"))

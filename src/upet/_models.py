@@ -9,7 +9,9 @@ from typing import List, Optional, Tuple, Union
 import torch
 from huggingface_hub import HfApi, hf_hub_download
 from metatomic.torch import AtomisticModel
+from metatrain.llpr import LLPRUncertaintyModel
 from metatrain.utils.io import load_model as load_metatrain_model
+from metatrain.utils.wrapper import MetatrainModel
 from packaging.version import Version
 
 from ._metadata import get_upet_metadata
@@ -156,17 +158,6 @@ def upet_resolve_model(
     return size, version
 
 
-def _model_holding_the_metadata(model: torch.nn.Module) -> torch.nn.Module:
-    """Give back the model whose metadata ends up in the exported model.
-
-    An uncertainty model has metadata of its own, but the one of the model it
-    wraps takes precedence when exporting, so that is the one to look at (and to
-    fill in, for a checkpoint that came without any).
-    """
-    wrapped = getattr(model, "model", None)
-    return model if wrapped is None else wrapped
-
-
 def _resolve_and_download_checkpoint(
     model: str,
     size: Optional[str] = None,
@@ -217,6 +208,26 @@ def _resolve_and_download_checkpoint(
     return size, version, path
 
 
+def load_checkpoint(path: Union[str, Path]) -> MetatrainModel:
+    """Load a metatrain checkpoint of any version."""
+    with warnings.catch_warnings():
+        warnings.filterwarnings(
+            action="ignore",
+            message="PET assumes that Cartesian tensors of rank 2 are stress-like",
+        )
+        model = load_metatrain_model(path)
+    if not isinstance(model, MetatrainModel):
+        raise ValueError(f"'{path}' is an exported model, not a metatrain checkpoint")
+    return model
+
+
+def without_uncertainties(model: MetatrainModel) -> MetatrainModel:
+    """The model wrapped by an uncertainty model, or ``model`` if it is not one."""
+    if isinstance(model.core, LLPRUncertaintyModel):
+        return model.core.model
+    return model
+
+
 def _get_upet_exported_atomistic_model(
     model: Optional[str] = None,
     size: Optional[str] = None,
@@ -245,17 +256,16 @@ def _get_upet_exported_atomistic_model(
 
         size, version, path = _resolve_and_download_checkpoint(model, size, version)
 
-    with warnings.catch_warnings():
-        warnings.filterwarnings(
-            action="ignore",
-            message="PET assumes that Cartesian tensors of rank 2 are stress-like",
-        )
-        loaded_model = load_metatrain_model(path)
+    loaded_model = load_checkpoint(path)
 
-    described_model = _model_holding_the_metadata(loaded_model)
-    if not described_model.metadata.name:
-        described_model.metadata = get_upet_metadata(
-            model=model, size=size, version=str(version)
+    # Old checkpoints keep their metadata on the architecture, where the empty one of
+    # the wrapper takes precedence when exporting.
+    if not loaded_model.metadata.name:
+        pet_metadata = without_uncertainties(loaded_model).core.metadata
+        loaded_model.metadata = (
+            pet_metadata
+            if pet_metadata.name
+            else get_upet_metadata(model=model, size=size, version=str(version))
         )
 
     return loaded_model.export()

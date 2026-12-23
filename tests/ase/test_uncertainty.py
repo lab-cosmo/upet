@@ -9,6 +9,13 @@ from upet._version import UPET_AVAILABLE_MODELS
 from upet.ase import UPETCalculator
 
 
+def _supported_structure(model):
+    """A diamond crystal of an element ``model`` was trained on."""
+    if model == "pet-mols":  # organic elements only
+        return bulk("C", cubic=True, a=3.57, crystalstructure="diamond")
+    return bulk("Si", cubic=True, a=5.43, crystalstructure="diamond")
+
+
 @pytest.mark.parametrize("model_name", UPET_AVAILABLE_MODELS)
 def test_uncertainty_quantification(model_name):
     if "-xl" in model_name or "-l" in model_name:
@@ -16,7 +23,7 @@ def test_uncertainty_quantification(model_name):
     model, size = model_name.rsplit("-", 1)
     all_model_versions = get_versions_for_model(model, size)
 
-    atoms = bulk("Si", cubic=True, a=5.43, crystalstructure="diamond")
+    atoms = _supported_structure(model)
 
     for version in all_model_versions:
         calc = UPETCalculator(
@@ -55,7 +62,7 @@ def test_gradient_ensemble_uncertainty_quantification(model_name):
     model, size = model_name.rsplit("-", 1)
     all_model_versions = get_versions_for_model(model, size)
 
-    atoms = bulk("Si", cubic=True, a=5.43, crystalstructure="diamond")
+    atoms = _supported_structure(model)
 
     for version in all_model_versions:
         calc = UPETCalculator(
@@ -98,15 +105,15 @@ def test_gradient_ensemble_uncertainty_quantification(model_name):
 
 def test_direct_forces_stress_uncertainty_quantification():
     atoms = bulk("Si", cubic=True, a=5.43, crystalstructure="diamond")
-    calc = UPETCalculator(model="pet-mad-xs", version="1.6.0")
-    nc_calc = UPETCalculator(model="pet-mad-xs", version="1.6.0", non_conservative=True)
+    calc = UPETCalculator(model="pet-mad-xs", version="2.0.0")
+    nc_calc = UPETCalculator(model="pet-mad-xs", version="2.0.0", non_conservative=True)
 
     atoms.calc = calc
     forces = atoms.get_forces()
     stress = atoms.get_stress()
     atoms.calc = nc_calc
     nc_forces = atoms.get_forces()
-    # nc_stress = atoms.get_stress()
+    nc_stress = atoms.get_stress()
 
     forces_uncertainty = calc.get_forces_uncertainty(atoms)
     forces_ensemble = calc.get_forces_ensemble(atoms)
@@ -133,14 +140,14 @@ def test_direct_forces_stress_uncertainty_quantification():
     assert np.allclose(
         nc_forces_uncertainty, np.std(nc_forces_ensemble, axis=2), atol=1e-6
     )
-    # assert np.allclose(
-    #     nc_stress_uncertainty, np.std(nc_stress_ensemble, axis=1), atol=1e-6
-    # )
+    assert np.allclose(
+        nc_stress_uncertainty, np.std(nc_stress_ensemble, axis=1), atol=1e-6
+    )
 
     assert np.allclose(np.mean(forces_ensemble, axis=2), forces, atol=1e-4)
     assert np.allclose(np.mean(nc_forces_ensemble, axis=2), nc_forces, atol=1e-4)
     assert np.allclose(np.mean(stress_ensemble, axis=1), stress, atol=1e-4)
-    # assert np.allclose(np.mean(nc_stress_ensemble, axis=1), nc_stress, atol=1e-4)
+    assert np.allclose(np.mean(nc_stress_ensemble, axis=1), nc_stress, atol=1e-4)
 
 
 def test_direct_forces_stress_uncertainty_quantification_raises_errors():
@@ -175,6 +182,31 @@ def test_direct_forces_stress_uncertainty_quantification_raises_errors():
         match=re.escape(message.format(quantity="stress")),
     ):
         calc.get_stress_ensemble(atoms)
+
+
+def test_uncalibrated_non_conservative_uncertainty_raises_error():
+    atoms = bulk("Si", cubic=True, a=5.43, crystalstructure="diamond")
+    calc = UPETCalculator(model="pet-mad-xs", version="1.6.0")
+    message = (
+        "Non-conservative uncertainties/ensembles of PET-MAD v1.6.0 are not supported, "
+        "since they are not calibrated. Use the conservative ones, or PET-MAD v2.0.0."
+    )
+    for method in (
+        calc.get_forces_uncertainty,
+        calc.get_forces_ensemble,
+        calc.get_stress_uncertainty,
+        calc.get_stress_ensemble,
+    ):
+        with pytest.raises(NotImplementedError, match=re.escape(message)):
+            method(atoms, non_conservative=True)
+
+
+def test_pet_mols_rejects_unsupported_elements():
+    """The elements PET-MOLS was not trained on must not be silently accepted."""
+    calc = UPETCalculator(model="pet-mols-s", version="1.1.0")
+    atoms = bulk("Si", cubic=True, a=5.43, crystalstructure="diamond")
+    with pytest.raises(Exception, match="does not support the atomic type '14'"):
+        calc.get_energy_uncertainty(atoms)
 
 
 def test_uncertainty_with_rotational_averaging():

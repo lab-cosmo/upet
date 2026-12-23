@@ -38,6 +38,10 @@ def tiny_hypers() -> dict:
         "num_neighbors_adaptive": None,
         "adaptive_cutoff_method": "grid",
         "system_conditioning": False,
+        "head_type": "per_target",
+        "num_head_layers": 2,
+        "readout_type": None,
+        "smooth_attention_cutoff": False,
     }
 
 

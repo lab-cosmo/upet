@@ -23,8 +23,8 @@ maintainers = [
 ]
 
 dependencies = [
-    "metatrain>=2026.4, <2026.5",
-    "metatomic-ase>=0.1.4, <0.2",
+    "metatrain>=2026.5, <2026.6",
+    "metatomic-ase>=0.1.5, <0.2",
     "nvalchemi-toolkit-ops>=0.4.0,<0.5.0",
     "huggingface_hub",
     "hf_xet",
@@ -53,6 +53,12 @@ classifiers = [
 [project.optional-dependencies]
 nvalchemi = [
     "nvalchemi-toolkit==0.2.0",
+    # nvalchemi-toolkit depends on hydra-core through nvidia-physicsnemo, and only
+    # the pre-releases of hydra-core 1.4 allow the omegaconf 2.4 metatrain needs.
+    # The later ones require a pre-release of omegaconf 2.4.1, whose version
+    # metatrain 2026.5 fails to parse on import.
+    "hydra-core>=1.4.0rc1",
+    "omegaconf>=2.4.0, <2.4.1",
 ]
 
 [project.urls]
@@ -151,7 +157,12 @@ filterwarnings = [
     "ignore: Setting the shape on a NumPy array has been deprecated in NumPy 2.5.",
     # MD
     "ignore: Use thermalize_momenta",
+    # PyTorch, on the virtual GPUs of the macOS CI runners
+    "ignore:Skipping device Apple Paravirtual device that does not support Metal:UserWarning",
+    # Non-conservative uncertainties of the PET-MAD v1.6.0 checkpoints
+    "ignore: the uncertainty of the per-atom target:UserWarning",
     # New metatomic release warnings
+    "ignore:.*SymmetrizedCalculator.*:DeprecationWarning",
     "ignore: the 'features' output name is deprecated:UserWarning",
     "ignore: the 'non_conservative_forces' output name is deprecated:UserWarning",
 ]

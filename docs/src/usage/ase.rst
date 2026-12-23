@@ -148,7 +148,7 @@ coefficients, and so on).
 
 Energy uncertainty and ensemble can be obtained using the corresponding
 ``get_energy_uncertainty`` and ``get_energy_ensemble`` methods of the
-:py:class:`~upet.calculator.UPETCalculator`:
+:py:class:`~upet.ase.UPETCalculator`:
 
 .. code-block:: python
 
@@ -186,7 +186,8 @@ uncertainty is always computed as a standard deviation over the corresponding
 non-conservative ensemble. Non-conservative uncertainties and ensembles are available
 for both conservative and non-conservative calculator regimes, i.e. one can combine
 the conservative forces / stress evaluations with the non-conservative forces / stress
-uncertainty quantification, but not vice versa.
+uncertainty quantification, but not vice versa. They are not available for
+PET-MAD v1.6.0, where they are not calibrated.
 
 
 Rotational averaging
