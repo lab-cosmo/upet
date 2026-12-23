@@ -4,6 +4,9 @@ Changelog
 Unreleased changes
 ------------------
 
+0.4.0
+-----
+
 - Added the PET-MAD v2.0.0 models (sizes XS, S and M), now the default version of
   ``pet-mad-xs``, ``pet-mad-s`` and ``pet-mad-m``. Their energies are referenced to
   spin-polarized isolated atoms: use ``variants={"energy": "nsp"}`` for the
@@ -40,6 +43,8 @@ Unreleased changes
 - Removed the import paths deprecated in v0.3.0: ``upet.calculator``, ``upet.explore``
   and ``upet.utils.align_dos`` now raise an ``ImportError``. Use ``upet.ase``,
   ``upet.ase.dos``, ``upet.ase.explore`` and ``upet.ase.dos.utils`` instead.
+- Requesting ``pet-oam-l`` v0.1.0 now raises an error pointing to v0.1.1. The v0.1.0
+  checkpoint was a copy of ``pet-omat-l`` v0.1.0, and has been removed (#179).
 
 0.3.1
 -----
