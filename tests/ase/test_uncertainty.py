@@ -3,6 +3,7 @@ import re
 import numpy as np
 import pytest
 from ase.build import bulk
+from metatomic.torch import ModelOutput
 
 from upet._models import get_versions_for_model
 from upet._version import UPET_AVAILABLE_MODELS
@@ -184,19 +185,42 @@ def test_direct_forces_stress_uncertainty_quantification_raises_errors():
         calc.get_stress_ensemble(atoms)
 
 
-def test_uncalibrated_non_conservative_uncertainty_raises_error():
+@pytest.mark.parametrize(
+    "model_name, ensemble_std, llpr",
+    [
+        ("pet-mad-xs", 0.13865262, 0.16813846),
+        ("pet-mad-s", 0.07942930, 0.10285059),
+    ],
+)
+def test_legacy_non_conservative_forces_uncertainty(model_name, ensemble_std, llpr):
+    """The per-atom uncertainties of the published checkpoints must stay the ones they
+    were calibrated for (reference values from metatrain 2026.4.1), instead of being
+    scaled twice."""
+    atoms = bulk("SiC", "zincblende", a=4.36, cubic=True)
+    atoms.rattle(0.05)
+    calc = UPETCalculator(model=model_name, version="1.6.0")
+
+    uncertainty = calc.get_forces_uncertainty(atoms, non_conservative=True)
+    np.testing.assert_allclose(uncertainty.mean(), ensemble_std, rtol=1e-3)
+
+    outputs = {
+        "mtt::aux::non_conservative_force_uncertainty": ModelOutput(sample_kind="atom")
+    }
+    results = calc.calculator.run_model(atoms, outputs)
+    for result in results.values():
+        values = result.block().values.detach().numpy()
+        np.testing.assert_allclose(values.mean(), llpr, rtol=1e-3)
+
+
+def test_nan_non_conservative_stress_uncertainty_raises_error():
     atoms = bulk("Si", cubic=True, a=5.43, crystalstructure="diamond")
     calc = UPETCalculator(model="pet-mad-xs", version="1.6.0")
     message = (
-        "Non-conservative uncertainties/ensembles of PET-MAD v1.6.0 are not supported, "
-        "since they are not calibrated. Use the conservative ones, or PET-MAD v2.0.0."
+        "Non-conservative stress uncertainties/ensembles are not available for PET-MAD "
+        "v1.6.0, whose checkpoints only give NaN. Use the conservative ones, or "
+        "PET-MAD v2.0.0."
     )
-    for method in (
-        calc.get_forces_uncertainty,
-        calc.get_forces_ensemble,
-        calc.get_stress_uncertainty,
-        calc.get_stress_ensemble,
-    ):
+    for method in (calc.get_stress_uncertainty, calc.get_stress_ensemble):
         with pytest.raises(NotImplementedError, match=re.escape(message)):
             method(atoms, non_conservative=True)
 

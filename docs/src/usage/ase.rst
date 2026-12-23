@@ -186,8 +186,8 @@ uncertainty is always computed as a standard deviation over the corresponding
 non-conservative ensemble. Non-conservative uncertainties and ensembles are available
 for both conservative and non-conservative calculator regimes, i.e. one can combine
 the conservative forces / stress evaluations with the non-conservative forces / stress
-uncertainty quantification, but not vice versa. They are not available for
-PET-MAD v1.6.0, where they are not calibrated.
+uncertainty quantification, but not vice versa. The ones of the stress are not
+available for PET-MAD v1.6.0.
 
 
 .. _ase-rotational-averaging:

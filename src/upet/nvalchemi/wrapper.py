@@ -57,7 +57,6 @@ Notes
 from __future__ import annotations
 
 import contextlib
-import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -668,13 +667,7 @@ class UPETWrapper(nn.Module, BaseModelMixin):
                 "with `version`)."
             )
 
-        with warnings.catch_warnings():
-            # the wrapper has no uncertainties
-            warnings.filterwarnings(
-                "ignore", message="the uncertainty of the per-atom target"
-            )
-            loaded = load_checkpoint(checkpoint_path)
-        loaded = without_uncertainties(loaded)
+        loaded = without_uncertainties(load_checkpoint(checkpoint_path))
         if num_neighbors is not None:
             set_num_neighbors(loaded, num_neighbors)
         pet = loaded.core

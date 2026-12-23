@@ -31,11 +31,15 @@ Unreleased changes
   now use a finer grid for the same order: the previous one underestimated
   ``energy_rot_std`` for cubic crystals.
 - Updated to ``metatrain`` v2026.5. ``pet-mols-s`` now only accepts the 12
-  elements it was trained on.
-- The non-conservative uncertainties and ensembles of PET-MAD v1.6.0 now raise a
-  ``NotImplementedError``: the forces ones are not calibrated with ``metatrain``
-  v2026.5, and the stress ones were always ``NaN``. Use the conservative ones, or
+  elements it was trained on. The uncertainties of the published checkpoints are
+  unchanged: the ones of the non-conservative forces, which ``metatrain`` can not
+  convert to its new convention, are corrected when loading the checkpoint.
+- The non-conservative stress uncertainties and ensembles of PET-MAD v1.6.0 now raise a
+  ``NotImplementedError``, since they were always ``NaN``. Use the conservative ones, or
   PET-MAD v2.0.0.
+- Removed the import paths deprecated in v0.3.0: ``upet.calculator``, ``upet.explore``
+  and ``upet.utils.align_dos`` now raise an ``ImportError``. Use ``upet.ase``,
+  ``upet.ase.dos``, ``upet.ase.explore`` and ``upet.ase.dos.utils`` instead.
 
 0.3.1
 -----

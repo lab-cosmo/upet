@@ -1,15 +1,6 @@
-"""Deprecated: use :mod:`upet.ase.explore` instead."""
+"""Removed: use :mod:`upet.ase.explore` instead."""
 
-import warnings
-
-from ..ase.explore import PETMADFeaturizer
-
-
-warnings.warn(
-    "upet.explore is deprecated, use `from upet.ase.explore import "
-    "PETMADFeaturizer` instead.",
-    DeprecationWarning,
-    stacklevel=2,
+raise ImportError(
+    "upet.explore has been removed; use `from upet.ase.explore import "
+    "PETMADFeaturizer` instead."
 )
-
-__all__ = ["PETMADFeaturizer"]

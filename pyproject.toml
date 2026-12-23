@@ -160,8 +160,6 @@ filterwarnings = [
     "ignore: Use thermalize_momenta",
     # PyTorch, on the virtual GPUs of the macOS CI runners
     "ignore:Skipping device Apple Paravirtual device that does not support Metal:UserWarning",
-    # Non-conservative uncertainties of the PET-MAD v1.6.0 checkpoints
-    "ignore: the uncertainty of the per-atom target:UserWarning",
     # New metatomic release warnings
     "ignore: the 'features' output name is deprecated:UserWarning",
     "ignore: the 'non_conservative_forces' output name is deprecated:UserWarning",

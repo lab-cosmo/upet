@@ -4,13 +4,15 @@ import re
 import warnings
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, List, Mapping, Optional, Tuple, Union
+from typing import Any, Dict, List, Mapping, Optional, Tuple, Union
 
 import torch
 from huggingface_hub import HfApi, hf_hub_download
-from metatomic.torch import AtomisticModel
+from metatensor.torch import Labels, TensorMap
+from metatomic.torch import AtomisticModel, System
 from metatomic.torch.o3 import SymmetrizedModel
 from metatrain.llpr import LLPRUncertaintyModel
+from metatrain.utils.data.match_tmaps import match_layout
 from metatrain.utils.io import load_model as load_metatrain_model
 from metatrain.utils.wrapper import MetatrainModel
 from packaging.version import Version
@@ -209,9 +211,61 @@ def _resolve_and_download_checkpoint(
     return size, version, path
 
 
+class _LegacyLLPRUncertaintyModel(LLPRUncertaintyModel):
+    """LLPR model of a checkpoint written before metatrain 2026.5.
+
+    metatrain multiplies the uncertainties and ensemble deviations by the scales of
+    the target since then, while the multipliers calibrated before already include
+    them. It corrects the multipliers when upgrading a checkpoint, but can not do so
+    for per-atom targets, which have one scale for each atomic type and a single
+    multiplier. Their uncertainties would be scaled twice, so do not scale them here,
+    which gives the same values as the versions the checkpoints were calibrated with.
+    """
+
+    # targets whose multipliers already include the scales
+    scaled_multipliers: List[str]
+
+    def _to_target_units(
+        self,
+        systems: List[System],
+        name: str,
+        tensor: TensorMap,
+        selected_atoms: Optional[Labels],
+    ) -> TensorMap:
+        # same as the parent class (TorchScript does not support `super()`), except
+        # for the condition on `scaled_multipliers`
+        scaler = self.model.scaler
+        if scaler is not None and name in scaler.dataset_info.targets:
+            layout = scaler.dataset_info.targets[name].layout
+            tensor = match_layout(
+                tensor, layout, target_info_layout=layout, systems=systems
+            )
+            if name not in self.scaled_multipliers:
+                scaled: Dict[str, TensorMap] = scaler.apply_scales(
+                    systems, {name: tensor}, selected_atoms=selected_atoms
+                )
+                tensor = scaled[name]
+        layout = self.model.dataset_info.targets[name].layout
+        return match_layout(tensor, layout, target_info_layout=layout, systems=systems)
+
+
+# raised by metatrain for each target whose multipliers it can not correct
+_UNCORRECTED_MULTIPLIERS = re.compile(
+    r"the uncertainty of the per-atom target '(?P<target>[^']+)' in this LLPR "
+    r"checkpoint from before version 7 is no longer calibrated"
+)
+
+
 def load_checkpoint(path: Union[str, Path]) -> MetatrainModel:
-    """Load a metatrain checkpoint of any version."""
-    with warnings.catch_warnings():
+    """Load a metatrain checkpoint of any version, keeping the uncertainties it was
+    calibrated for.
+
+    The checkpoint itself is never modified, see
+    :py:class:`_LegacyLLPRUncertaintyModel` for the correction made to the model.
+    """
+    with warnings.catch_warnings(record=True) as caught:
+        # only record the warnings handled below, and leave the other filters as is
+        warnings.filterwarnings("always", message=_UNCORRECTED_MULTIPLIERS.pattern)
         warnings.filterwarnings(
             action="ignore",
             message="PET assumes that Cartesian tensors of rank 2 are stress-like",
@@ -219,6 +273,30 @@ def load_checkpoint(path: Union[str, Path]) -> MetatrainModel:
         model = load_metatrain_model(path)
     if not isinstance(model, MetatrainModel):
         raise ValueError(f"'{path}' is an exported model, not a metatrain checkpoint")
+
+    uncorrected = set()
+    for warning in caught:
+        match = _UNCORRECTED_MULTIPLIERS.match(str(warning.message))
+        if match is None:
+            warnings.warn_explicit(
+                warning.message, warning.category, warning.filename, warning.lineno
+            )
+        else:
+            uncorrected.add(match.group("target"))
+
+    if len(uncorrected) > 0:
+        core = model.core
+        if type(core) is not LLPRUncertaintyModel or not uncorrected.issubset(
+            core.targets.keys()
+        ):
+            raise RuntimeError(
+                f"can not correct the uncertainties of {sorted(uncorrected)} in "
+                f"'{path}', this is likely an incompatibility with the installed "
+                "version of metatrain"
+            )
+        core.__class__ = _LegacyLLPRUncertaintyModel
+        core.scaled_multipliers = sorted(uncorrected)
+
     return model
 
 

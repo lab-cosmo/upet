@@ -97,8 +97,8 @@ the same 102 elements at the r2SCAN level of theory.
   cutoff can be chosen when loading the model with ``num_neighbors``, within the
   range it was trained with: 8 to 32 for XS (16 by default), 16 to 64 for S (24 by
   default) and 24 to 72 for M (32 by default). See :ref:`ase-num-neighbors`.
-- **Uncertainties of the non-conservative forces and stress** are available, unlike
-  for PET-MAD-1.6 (see :ref:`ase-uncertainty`).
+- **Uncertainties of the non-conservative stress** are available, unlike for
+  PET-MAD-1.6 (see :ref:`ase-uncertainty`).
 
 The previous versions remain available and can still be requested explicitly, e.g.
 with ``version="1.6.0"``.
