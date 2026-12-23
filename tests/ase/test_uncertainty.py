@@ -201,6 +201,49 @@ def test_uncalibrated_non_conservative_uncertainty_raises_error():
             method(atoms, non_conservative=True)
 
 
+def test_uncertainty_threshold_with_variant():
+    atoms = bulk("Si", cubic=True, a=5.43, crystalstructure="diamond")
+    atoms.calc = UPETCalculator(
+        model="pet-mad-xs",
+        version="2.0.0",
+        variants={"energy": "nsp"},
+        uncertainty_threshold=1e-6,
+    )
+    message = (
+        "Some of the atomic energy uncertainties are larger than the threshold of "
+        "1e-06 eV. The prediction is above the threshold for atoms [0 1 2 3 4 5 6 7]."
+    )
+    with pytest.warns(UserWarning, match=re.escape(message)):
+        atoms.get_potential_energy()
+
+
+def test_energy_variant():
+    """The ``nsp`` energy of PET-MAD v2.0.0 only differs by its reference."""
+    atoms = bulk("Si", cubic=True, a=5.43, crystalstructure="diamond")
+    atoms.rattle(0.05)
+    energies, others = [], []
+    for variants in (None, {"energy": "nsp"}):
+        calc = UPETCalculator(model="pet-mad-xs", version="2.0.0", variants=variants)
+        atoms.calc = calc
+        energies.append(atoms.get_potential_energy())
+        others.append(
+            [
+                atoms.get_forces(),
+                atoms.get_stress(),
+                calc.get_energy_uncertainty(),
+                calc.get_energy_ensemble() - energies[-1],
+                calc.get_forces_uncertainty(),
+                calc.get_stress_uncertainty(),
+                calc.get_forces_uncertainty(non_conservative=True),
+                calc.get_stress_uncertainty(non_conservative=True),
+            ]
+        )
+
+    assert abs(energies[1] - energies[0]) > 1.0
+    for default, nsp in zip(*others, strict=True):
+        np.testing.assert_allclose(nsp, default, atol=1e-4)
+
+
 def test_pet_mols_rejects_unsupported_elements():
     """The elements PET-MOLS was not trained on must not be silently accepted."""
     calc = UPETCalculator(model="pet-mols-s", version="1.1.0")
