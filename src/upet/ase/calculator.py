@@ -25,7 +25,6 @@ from ._uncertainty import (
     UQ_GRAD_ERROR_MSG,
     UQ_NC_ERROR_MSG,
     UQ_NC_STRESS_NAN_ERROR_MSG,
-    ignore_float32_averaging_warning,
     run_direct_uq,
     run_gradient_ensemble_uq,
     stress_ensemble_to_voigt,
@@ -272,6 +271,16 @@ class UPETCalculator(ase.calculators.calculator.Calculator):
             loaded_model._capabilities.dtype = DTYPE_TO_STR[dtype]
             loaded_model = loaded_model.to(dtype=dtype, device=device)
 
+        if rotational_average:
+            # `SymmetrizedModel` gives this warning on every evaluation. Only ignore it
+            # once: changing the filters on every evaluation would make Python repeat
+            # all the other warnings, such as the one of `uncertainty_threshold`.
+            warnings.filterwarnings(
+                "ignore",
+                message="SymmetrizedModel is running in float32",
+                category=UserWarning,
+            )
+
         if variants is not None:
             # metatrain only gives the standard name to the uncertainty of the default
             # energy, so use this one for `uncertainty_threshold`
@@ -349,19 +358,18 @@ class UPETCalculator(ase.calculators.calculator.Calculator):
         if per_atom_energies:
             # they can not be evaluated together with the variance of the total energy
             properties = [p for p in properties if p != "energies"] + ["energy"]
-        with ignore_float32_averaging_warning():
-            self.calculator.calculate(atoms, properties, system_changes)
-            self.results.update(self.calculator.results)
-            if per_atom_energies:
-                energy = self._quantity_keys["energy"]["quantity"]
-                variance = self._rotational_variances["energy"]
-                request = ModelOutput(sample_kind="atom")
-                outputs = self.calculator.run_model(
-                    atoms, {energy: request, variance: request}
-                )
-                energies = outputs[energy].block().values.detach().cpu().double()
-                self.results["energies"] = energies.numpy().reshape(-1)
-                self.results["energies_rot_std"] = _rotational_std(outputs[variance])
+        self.calculator.calculate(atoms, properties, system_changes)
+        self.results.update(self.calculator.results)
+        if per_atom_energies:
+            energy = self._quantity_keys["energy"]["quantity"]
+            variance = self._rotational_variances["energy"]
+            request = ModelOutput(sample_kind="atom")
+            outputs = self.calculator.run_model(
+                atoms, {energy: request, variance: request}
+            )
+            energies = outputs[energy].block().values.detach().cpu().double()
+            self.results["energies"] = energies.numpy().reshape(-1)
+            self.results["energies_rot_std"] = _rotational_std(outputs[variance])
 
         for name, key in self._rotational_variances.items():
             std = _rotational_std(self.calculator.additional_outputs[key])

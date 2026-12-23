@@ -4,30 +4,12 @@
 from __future__ import annotations
 
 import contextlib
-import sys
-import types
 import warnings
 from typing import Any
 
 import torch
 from metatrain.composition import CompositionModel
 from metatrain.utils.wrapper import MetatrainModel
-
-
-def ensure_hostlist_stub() -> None:
-    """Stub out the ``hostlist`` module if it isn't installed.
-
-    ``metatrain.pet.__init__`` imports ``metatrain.pet.trainer``, which
-    imports ``metatrain.utils.distributed.slurm``, which pulls in
-    ``hostlist`` — a SLURM-only helper that most environments don't have
-    installed. Stubbing it out lets the import chain resolve so the
-    pure-torch ``PETBackend`` code paths remain usable without SLURM.
-    """
-    if "hostlist" not in sys.modules:
-        try:
-            import hostlist  # noqa: F401
-        except ImportError:
-            sys.modules["hostlist"] = types.ModuleType("hostlist")
 
 
 # ---------------------------------------------------------------------------

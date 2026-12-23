@@ -1,4 +1,5 @@
 import re
+import warnings
 
 import numpy as np
 import pytest
@@ -239,6 +240,30 @@ def test_uncertainty_threshold_with_variant():
     )
     with pytest.warns(UserWarning, match=re.escape(message)):
         atoms.get_potential_energy()
+
+
+@pytest.mark.parametrize(
+    "rotational_average", [False, {"max_angular_momentum_grid": 3, "batch_size": 8}]
+)
+def test_uncertainty_threshold_warns_once(rotational_average):
+    """The warning must not be repeated at every step of a simulation."""
+    atoms = bulk("Si", cubic=True, a=5.43, crystalstructure="diamond")
+    with warnings.catch_warnings(record=True) as caught:
+        # only show each warning once, like Python does by default
+        warnings.simplefilter("default")
+        atoms.calc = UPETCalculator(
+            model="pet-mad-xs",
+            version="2.0.0",
+            rotational_average=rotational_average,
+            uncertainty_threshold=1e-6,
+        )
+        for step in range(3):
+            atoms.rattle(0.01, seed=step)
+            atoms.get_potential_energy()
+
+    messages = [str(warning.message) for warning in caught]
+    assert sum("larger than the threshold" in message for message in messages) == 1
+    assert not any("running in float32" in message for message in messages)
 
 
 @pytest.mark.parametrize(

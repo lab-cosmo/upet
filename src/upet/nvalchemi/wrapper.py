@@ -84,7 +84,6 @@ from .._models import (
 )
 from .utils import (
     ENERGY_OUTPUT_SHAPES,
-    ensure_hostlist_stub,
     extract_energy_baseline,
     filter_state_dict,
     ignore_nonleaf_grad_warning,
@@ -95,7 +94,6 @@ from .utils import (
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-ensure_hostlist_stub()
 
 __all__ = ["UPETWrapper"]
 
