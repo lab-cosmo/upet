@@ -10,6 +10,8 @@ Unreleased changes
   ``atoms.info["charge"]`` or ``atoms.info["spin"]`` changes (#173).
 - Fixed :py:class:`~upet.ase.UPETCalculator` failing for the energy variants of models
   with uncertainties, such as ``variants={"energy": "nsp"}`` for PET-MAD v2.0.0 (#180).
+- Fixed the default file name of :py:func:`~upet.save_upet` containing ``latest``
+  instead of the version of the model (#180).
 - Updated to ``metatrain`` v2026.5. ``pet-mols-s`` now only accepts the 12
   elements it was trained on.
 - The non-conservative uncertainties and ensembles of PET-MAD v1.6.0 now raise a

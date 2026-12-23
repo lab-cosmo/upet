@@ -311,7 +311,7 @@ def save_upet(
     *,
     model: Optional[str] = None,
     size: Optional[str] = None,
-    version: Optional[str] = "latest",
+    version: Optional[Union[str, Version]] = "latest",
     checkpoint_path: Optional[Union[str, Path]] = None,
     output: Optional[Union[str, Path]] = None,
 ):
@@ -326,6 +326,9 @@ def save_upet(
     :param output: path for the output model. Defaults to "{model}-{size}-v{version}.pt"
         or "model.pt" for non-standard checkpoint names.
     """
+    if checkpoint_path is None and model is not None:
+        size, version = upet_resolve_model(model, size, str(version or "latest"))
+
     exported_model = _get_upet_exported_atomistic_model(
         model=model, size=size, version=version, checkpoint_path=checkpoint_path
     )
@@ -333,14 +336,8 @@ def save_upet(
     if output is None:
         if checkpoint_path is not None:
             model, size, version = parse_checkpoint_filename(str(checkpoint_path))
-            if model and size and version:
-                output = f"{model}-{size}-v{version}.pt"
-            else:
-                output = "model.pt"
-        elif model and size:
-            output = f"{model}-{size}-v{version}.pt"
-        else:
-            output = "model.pt"
+        name = f"{model}-{size}-v{version}" if model else "model"
+        output = f"{name}.pt"
 
     exported_model.to("cpu").save(output)
     logging.info(f"Saved UPET model to {output}")

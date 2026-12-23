@@ -102,3 +102,10 @@ def test_save_upet(tmp_path):
     save_upet(model="pet-mad", size="xs", output=output_path)
     assert os.path.isfile(output_path)
     assert os.path.getsize(output_path) > 0
+
+
+def test_save_upet_default_name(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    save_upet(model="pet-mad", size="xs")
+    latest = get_versions_for_model("pet-mad", "xs")[-1]
+    assert [path.name for path in tmp_path.iterdir()] == [f"pet-mad-xs-v{latest}.pt"]
