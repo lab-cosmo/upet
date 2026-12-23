@@ -18,9 +18,8 @@ answer.
 
 **A:**
 
-- For molecular dynamics simulations, we recommend the **PET-MAD v1.6.0**
-  models. They also cover catalytic surfaces, so prefer them over
-  PET-MAD v1.5.0 for surface reactions and adsorption energies.
+- For molecular dynamics simulations, we recommend the **PET-MAD v2.0.0**
+  models.
 - For materials discovery tasks (convex hull energies, geometry
   optimization, phonons, etc.), we recommend the **PET-OAM** models.
 - For accurate and fast simulations of biomolecules, we recommend the
@@ -32,22 +31,22 @@ answer.
   application, then scale up if you need more accuracy.
 
 
-**Q: I was using PET-MAD v1.5.0. Should I switch to v1.6.0?**
+**Q: I was using an older version of PET-MAD. What changes with v2.0.0?**
 
-**A:** Yes, in almost all cases. PET-MAD-1.6 is trained on the MAD-1.6
-dataset, which adds catalytic surfaces on top of MAD-1.5, and it covers the
-same 102 elements at the same r2SCAN level of theory. It also adds a new M
-size and is compatible with ``torch.compile`` (see :ref:`models`). The API
-is unchanged — just bump the ``version`` argument, or drop it entirely to
+**A:** The API is the same: bump the ``version`` argument, or drop it entirely to
 always get the latest release:
 
 .. code-block:: python
 
    calculator = UPETCalculator(model="pet-mad-s", device="cuda")
 
-Note that energies from v1.5.0 and v1.6.0 are not directly comparable, so
-do not mix them within a single study. The v1.5.0 checkpoints remain
-available for reproducing earlier results.
+Be careful with the energies: in v2.0.0 they are referenced to spin-polarized
+isolated atoms, while v1.6.0 used non-spin-polarized ones, which changes them by
+several eV per atom for some elements. Pass ``variants={"energy": "nsp"}`` to get them with the
+reference of v1.6.0. Even then, energies from different versions come from different
+models, so do not mix them within a single study. All the previous versions remain
+available for reproducing earlier results: if your code does not set ``version``,
+pin it to keep using the same model. See :ref:`models` for the other changes.
 
 
 **Q: The model is slow for my application. What should I do?**

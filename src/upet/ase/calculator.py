@@ -75,11 +75,11 @@ class UPETCalculator(ase.calculators.calculator.Calculator):
             Can be one of the following:
 
             - "pet-mad-xs": PET-MAD model (size "xs", materials, surfaces and
-              molecules, r2SCAN; versions 1.6.0 and 1.5.0)
+              molecules, r2SCAN; versions 2.0.0, 1.6.0 and 1.5.0)
             - "pet-mad-s": PET-MAD model (size "s", materials, surfaces and
-              molecules, r2SCAN; versions 1.6.0 and 1.5.0)
+              molecules, r2SCAN; versions 2.0.0, 1.6.0 and 1.5.0)
             - "pet-mad-m": PET-MAD model (size "m", materials, surfaces and
-              molecules, r2SCAN; version 1.6.0)
+              molecules, r2SCAN; versions 2.0.0 and 1.6.0)
             - "pet-omat-xs": PET-OMat model (size "xs", materials, PBE)
             - "pet-omat-s": PET-OMat model (size "s", materials, PBE)
             - "pet-omat-m": PET-OMat model (size "m", materials, PBE)
@@ -98,7 +98,7 @@ class UPETCalculator(ase.calculators.calculator.Calculator):
             - "pet-mols-s": PET-MOLS model (size "s", organic molecular crystals,
               PBE0+MBD)
         :param version: version of the model to use. Defaults to the latest stable
-            version, which is 1.6.0 for the PET-MAD models.
+            version, which is 2.0.0 for the PET-MAD models.
 
             Deprecated model versions:
 

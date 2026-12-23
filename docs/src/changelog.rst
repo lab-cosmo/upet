@@ -4,6 +4,10 @@ Changelog
 Unreleased changes
 ------------------
 
+- Added the PET-MAD v2.0.0 models (sizes XS, S and M), now the default version of
+  ``pet-mad-xs``, ``pet-mad-s`` and ``pet-mad-m``. Their energies are referenced to
+  spin-polarized isolated atoms: use ``variants={"energy": "nsp"}`` for the
+  reference of PET-MAD v1.6.0. See :ref:`models`.
 - Fixed :py:class:`~upet.ase.UPETCalculator` leaking stale per-atom results
   across structures when ``rotational_average_order`` is set (#165).
 - Fixed :py:class:`~upet.ase.UPETCalculator` returning cached results when only

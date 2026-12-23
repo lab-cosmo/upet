@@ -19,17 +19,17 @@ PET architecture and is trained on the MAD dataset.
 
 .. note::
 
-   The **PET-MAD-1.6** models, trained for 102 elements at the r2SCAN level
-   of theory, are now available. On top of the MAD-1.5 training data, they
-   were additionally trained on catalytic surfaces, and therefore have
-   better accuracy for surface reactions and adsorption energies. They also
-   come in a new **M** size. See :ref:`models` and the updated
-   `preprint <https://arxiv.org/abs/2603.02089>`_ for more details.
+   The **PET-MAD-2** models are now available in the XS, S and M sizes. They
+   cover 102 elements at the r2SCAN level of theory, and the number of
+   neighbors each atom sees can be chosen when running the model, to trade
+   accuracy for speed. Their energies are referenced to **spin-polarized**
+   isolated atoms by default, so they are not directly comparable to the ones
+   of PET-MAD-1.6. See :ref:`models` for more details.
 
    .. code-block:: python
 
       from upet.ase import UPETCalculator
-      calculator = UPETCalculator(model="pet-mad-s", version="1.6.0", device="cuda")
+      calculator = UPETCalculator(model="pet-mad-s", version="2.0.0", device="cuda")
 
 .. note::
 
@@ -42,7 +42,7 @@ PET architecture and is trained on the MAD dataset.
 
       from upet.nvalchemi import UPETWrapper
       model = UPETWrapper.from_checkpoint(
-          model="pet-mad-s", version="1.6.0", device="cuda"
+          model="pet-mad-s", version="2.0.0", device="cuda"
       )
 
 
