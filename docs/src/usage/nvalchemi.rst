@@ -81,6 +81,19 @@ evaluates all of them together:
 ``outputs["forces"]`` is stacked over all atoms in the batch in the same
 order as ``data_list``.
 
+Number of neighbors
+^^^^^^^^^^^^^^^^^^^
+
+For models trained with a variable number of neighbors of the adaptive
+cutoff, the target number of neighbors can be chosen when loading the
+model, also with ``compile_model=True`` (see :ref:`ase-num-neighbors` for details):
+
+.. code-block:: python
+
+   model = UPETWrapper.from_checkpoint(
+       model="pet-mad-s", version="2.0.0", device=device, num_neighbors=16
+   )
+
 
 Examples
 --------

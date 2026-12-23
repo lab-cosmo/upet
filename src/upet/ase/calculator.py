@@ -64,6 +64,7 @@ class UPETCalculator(ase.calculators.calculator.Calculator):
         rotational_average_batch_size: Optional[int] = None,
         *,
         rotational_average: Union[bool, Mapping[str, Any]] = False,
+        num_neighbors: Optional[int] = None,
         device: Optional[str] = None,
         non_conservative: Union[bool, Literal["forces", "stress"]] = False,
         uncertainty_threshold: Optional[float] = 0.1,
@@ -133,6 +134,11 @@ class UPETCalculator(ase.calculators.calculator.Calculator):
             ``rotational_average={"max_angular_momentum_grid": 2 * order}`` instead.
         :param rotational_average_batch_size: deprecated, use
             ``rotational_average={"batch_size": batch_size}`` instead.
+        :param num_neighbors: target number of neighbors of the adaptive cutoff.
+            Only available for models trained with a variable number of neighbors,
+            and must be within the range the model was trained with (the
+            ``variable_num_neighbors_adaptive`` hyper-parameter). If ``None``, the
+            default of the model is used. See :ref:`ase-num-neighbors`.
         :param device: torch device to use for the calculation. If `None`, we will try
             the options in the model's `supported_device` in order.
         :param non_conservative: whether to use the non-conservative regime of forces
@@ -208,6 +214,7 @@ class UPETCalculator(ase.calculators.calculator.Calculator):
                 size=size,
                 version=version,
                 checkpoint_path=checkpoint_path,
+                num_neighbors=num_neighbors,
             )
             if rotational_average:
                 loaded_model.module = _NetForceRemover(loaded_model.module)

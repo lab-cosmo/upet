@@ -80,6 +80,7 @@ from torch import nn
 from .._models import (
     _resolve_and_download_checkpoint,
     load_checkpoint,
+    set_num_neighbors,
     without_uncertainties,
 )
 from .utils import (
@@ -598,6 +599,7 @@ class UPETWrapper(nn.Module, BaseModelMixin):
         checkpoint_path: Path | str | None = None,
         device: torch.device | None = None,
         compile_model: bool = False,
+        num_neighbors: int | None = None,
         **compile_kwargs: Any,
     ) -> "UPETWrapper":
         """Load a UPET/PET checkpoint from disk or HuggingFace.
@@ -630,12 +632,18 @@ class UPETWrapper(nn.Module, BaseModelMixin):
         :param compile_model: ``torch.compile`` the three backend building
             blocks. Sets eval mode and freezes parameters; the model is
             **inference-only** after this step.
+        :param num_neighbors: Target number of neighbors of the adaptive
+            cutoff. Only available for models trained with a variable number
+            of neighbors, and must be within the training range (the
+            ``variable_num_neighbors_adaptive`` hyper-parameter). It is set
+            before compiling. If ``None``, the default of the model is used.
         :param compile_kwargs: Forwarded verbatim to each ``torch.compile``
             call (e.g. ``fullgraph=True``, ``mode=...``, ``dynamic=...``).
         :return: The loaded wrapper.
         :raises ValueError: When ``compile_model`` is requested for a
-            ``'grid'`` adaptive-cutoff model, or when neither
-            *checkpoint_path* nor *model* is given.
+            ``'grid'`` adaptive-cutoff model, when neither
+            *checkpoint_path* nor *model* is given, or when *num_neighbors*
+            is not supported by the model.
         :raises FileNotFoundError: When *checkpoint_path* is neither an
             existing local file nor a parseable named model.
         """
@@ -667,6 +675,8 @@ class UPETWrapper(nn.Module, BaseModelMixin):
             )
             loaded = load_checkpoint(checkpoint_path)
         loaded = without_uncertainties(loaded)
+        if num_neighbors is not None:
+            set_num_neighbors(loaded, num_neighbors)
         pet = loaded.core
 
         atomic_types = list(pet.dataset_info.atomic_types)

@@ -12,6 +12,12 @@ Unreleased changes
   with uncertainties, such as ``variants={"energy": "nsp"}`` for PET-MAD v2.0.0 (#180).
 - Fixed the default file name of :py:func:`~upet.save_upet` containing ``latest``
   instead of the version of the model (#180).
+- Added a ``num_neighbors`` option to :py:class:`~upet.ase.UPETCalculator`,
+  :py:func:`~upet.get_upet`, :py:func:`~upet.save_upet` and
+  :py:meth:`UPETWrapper.from_checkpoint
+  <upet.nvalchemi.UPETWrapper.from_checkpoint>`, to choose the target
+  number of neighbors of the adaptive cutoff of models trained with a
+  variable number of neighbors (#180).
 - Added a ``rotational_average`` option to :py:class:`~upet.ase.UPETCalculator` and
   :py:func:`~upet.save_upet`, so that averaged models can also be saved for other
   engines. The energy uncertainty and ensemble are now averaged as well (#178, #180).

@@ -229,6 +229,38 @@ def without_uncertainties(model: MetatrainModel) -> MetatrainModel:
     return model
 
 
+def set_num_neighbors(model: MetatrainModel, num_neighbors: int) -> None:
+    """Set the target number of neighbors of the adaptive cutoff of a PET model.
+
+    This must be done before exporting the model, and is only possible within the
+    range used for training.
+    """
+    pet = without_uncertainties(model).core
+    default = pet.hypers["num_neighbors_adaptive"]
+    if default is None:
+        raise ValueError(
+            "`num_neighbors` can not be set: this model does not use the adaptive "
+            "cutoff, and considers all the neighbors within the cutoff radius."
+        )
+
+    variable_range = pet.hypers["variable_num_neighbors_adaptive"]
+    if variable_range is None and num_neighbors != default:
+        raise ValueError(
+            f"`num_neighbors` can not be set to {num_neighbors}: this model was "
+            f"trained with a fixed number of neighbors ({default}). Only models "
+            "trained with `variable_num_neighbors_adaptive` support changing it."
+        )
+    if variable_range is not None:
+        low, high = variable_range
+        if not low <= num_neighbors <= high:
+            raise ValueError(
+                f"`num_neighbors` must be within [{low}, {high}], the range this "
+                f"model was trained with, got {num_neighbors}"
+            )
+
+    pet.set_num_neighbors_adaptive(num_neighbors, variable_range)
+
+
 def symmetrize_model(
     model: AtomisticModel, rotational_average: Union[bool, Mapping[str, Any]]
 ) -> AtomisticModel:
@@ -245,6 +277,7 @@ def _get_upet_exported_atomistic_model(
     size: Optional[str] = None,
     version: Optional[Union[str, Version]] = "latest",
     checkpoint_path: Optional[Union[str, Path]] = None,
+    num_neighbors: Optional[int] = None,
 ) -> AtomisticModel:
     """
     Internal helper to load a UPET AtomisticModel without caching or TorchScript.
@@ -280,6 +313,9 @@ def _get_upet_exported_atomistic_model(
             else get_upet_metadata(model=model, size=size, version=str(version))
         )
 
+    if num_neighbors is not None:
+        set_num_neighbors(loaded_model, num_neighbors)
+
     return loaded_model.export()
 
 
@@ -289,6 +325,7 @@ def get_upet(
     size: Optional[str] = None,
     version: Optional[Union[str, Version]] = "latest",
     checkpoint_path: Optional[Union[str, Path]] = None,
+    num_neighbors: Optional[int] = None,
 ) -> AtomisticModel:
     """Get a metatomic ``AtomisticModel`` for a UPET MLIP.
 
@@ -301,9 +338,17 @@ def get_upet(
         If the filename follows standard naming (e.g., "pet-mad-s-v1.0.2.ckpt"),
         model/size/version are extracted automatically, while the `model` and
         `version` parameters are ignored.
+    :param num_neighbors: target number of neighbors of the adaptive cutoff. Only
+        available for models trained with a variable number of neighbors, and must
+        be within the training range (``variable_num_neighbors_adaptive``). If
+        ``None``, the default of the model is used.
     """
     exported_model = _get_upet_exported_atomistic_model(
-        model=model, size=size, version=version, checkpoint_path=checkpoint_path
+        model=model,
+        size=size,
+        version=version,
+        checkpoint_path=checkpoint_path,
+        num_neighbors=num_neighbors,
     )
 
     # TorchScript the inner model
@@ -326,6 +371,7 @@ def save_upet(
     version: Optional[Union[str, Version]] = "latest",
     checkpoint_path: Optional[Union[str, Path]] = None,
     output: Optional[Union[str, Path]] = None,
+    num_neighbors: Optional[int] = None,
     rotational_average: Union[bool, Mapping[str, Any]] = False,
 ):
     """
@@ -337,8 +383,11 @@ def save_upet(
     :param version: UPET version to use. Defaults to the latest stable version.
     :param checkpoint_path: path to a checkpoint file to load the model from.
     :param output: path for the output model. Defaults to "{model}-{size}-v{version}.pt"
-        or "model.pt" for non-standard checkpoint names, with "-symmetrized" before the
-        extension when using ``rotational_average``.
+        or "model.pt" for non-standard checkpoint names, with
+        "-{num_neighbors}neighbors" and "-symmetrized" before the extension when using
+        these options.
+    :param num_neighbors: target number of neighbors of the adaptive cutoff, with the
+        same meaning as in :py:func:`get_upet`.
     :param rotational_average: average the outputs of the saved model over rotations,
         with the same options as :py:class:`upet.ase.UPETCalculator`.
     """
@@ -346,7 +395,11 @@ def save_upet(
         size, version = upet_resolve_model(model, size, str(version or "latest"))
 
     exported_model = _get_upet_exported_atomistic_model(
-        model=model, size=size, version=version, checkpoint_path=checkpoint_path
+        model=model,
+        size=size,
+        version=version,
+        checkpoint_path=checkpoint_path,
+        num_neighbors=num_neighbors,
     )
     if rotational_average:
         exported_model = symmetrize_model(exported_model, rotational_average)
@@ -355,6 +408,8 @@ def save_upet(
         if checkpoint_path is not None:
             model, size, version = parse_checkpoint_filename(str(checkpoint_path))
         name = f"{model}-{size}-v{version}" if model else "model"
+        if num_neighbors is not None:
+            name += f"-{num_neighbors}neighbors"
         if rotational_average:
             name += "-symmetrized"
         output = f"{name}.pt"
