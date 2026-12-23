@@ -8,7 +8,7 @@ All workflows are driven through `tox` (see `tox.ini`). Install it once with `pi
 
 - `tox -e lint` — ruff format check, ruff lint, mypy, and sphinx-lint on `src/` and `tests/` plus `README.md`.
 - `tox -e format` — auto-apply `ruff format` and `ruff check --fix-only` to the same paths.
-- `tox -e core-tests` — backend-agnostic tests (`tests/core/`): model registry, metadata, deprecated shims.
+- `tox -e core-tests` — backend-agnostic tests (`tests/core/`): model registry, metadata, removed import paths.
 - `tox -e ase-tests` — ASE calculator tests (`tests/ase/`, excluding `dos/` and `explore/`).
 - `tox -e ase-dos-tests` — PET-MAD-DOS tests (`tests/ase/dos/`).
 - `tox -e ase-explore-tests` — PET-MAD explorer tests (`tests/ase/explore/`).
@@ -34,9 +34,9 @@ Package layout (`src/upet/`):
 - `_models.py` — core, ecosystem-agnostic model registry shared by both connectors below: resolves `(model, size, version)` → local checkpoint path via HuggingFace. `CHECKPOINT_NAME_PATTERN` defines the canonical name format `pet-{family}-{size}-v{X.Y.Z}.ckpt`; everything else (`get_available_models`, `get_sizes_for_model`, `get_versions_for_model`, `upet_resolve_model`, `parse_checkpoint_filename`, `_resolve_and_download_checkpoint`) parses names against it. `_get_upet_repo_files()` is `lru_cache`d — tests that rely on a fresh HF listing must clear it.
 - `_metadata.py` — per-model metadata (cutoffs, supported elements, etc.) attached to loaded models.
 - `utils.py` — core shared helpers (HF URL construction).
-- `calculator.py` / `explore/` — deprecated shims kept for backwards compatibility; both just re-export from `ase/` (below) and emit a `DeprecationWarning` on import. New code should not add to these.
+- `calculator.py` / `explore/` — removed import paths, which only raise an `ImportError` naming the new ones in `ase/` (below). So does `utils.align_dos`.
 - `ase/` — primary building block #1: the ASE ecosystem connector.
-  - `calculator.py` — the primary user API. `UPETCalculator` is an ASE `Calculator` wrapping `metatomic_ase.MetatomicCalculator`/`SymmetrizedCalculator`; it accepts either `model`+`version`+`device` or a local `checkpoint_path`, and exposes extras like `non_conservative`, `rotational_average_order`, `get_energy_uncertainty`, `get_energy_ensemble`.
+  - `calculator.py` — the primary user API. `UPETCalculator` is an ASE `Calculator` wrapping `metatomic_ase.MetatomicCalculator`; it accepts either `model`+`version`+`device` or a local `checkpoint_path`, and exposes extras like `non_conservative`, `rotational_average`, `get_energy_uncertainty`, `get_energy_ensemble`.
   - `dos/` — byproduct: PET-MAD-DOS. `calculator.py` has `PETMADDOSCalculator` (`calculate_dos` / `calculate_bandgap` / `calculate_efermi`); `_models.py` has the DOS-specific model loaders plus `CNNModel` (the bandgap/Fermi-level CNN); `utils.py` has DOS math helpers (electron counting, Fermi–Dirac, eigenvalue broadening).
   - `explore/` — byproduct: dataset-level tools. `PETMADFeaturizer` (last-layer features + sketch-map, intended for use with `chemiscope`) and `MADExplorer`.
 - `nvalchemi/` — primary building block #2: the nvalchemi-toolkit ecosystem connector (optional `nvalchemi` extra). `wrapper.py` has `UPETWrapper`, a pure-torch `BaseModelMixin` wrapping `metatrain.pet.modules.backend.PETBackend`; `utils.py` has its checkpoint-decoding helpers.
@@ -45,14 +45,14 @@ Tests (`tests/`):
 
 `tests/` mirrors `src/upet/`, one directory (and one tox environment) per source sub-package:
 
-- `tests/core/` — ecosystem-agnostic code: model registry (`test_models.py`), checkpoint-name parsing (`test_checkpoint_names.py`), metadata (`test_metadata.py`), and the deprecated top-level shims (`test_deprecated_imports.py`).
+- `tests/core/` — ecosystem-agnostic code: model registry (`test_models.py`), checkpoint-name parsing (`test_checkpoint_names.py`), metadata (`test_metadata.py`), and the removed import paths (`test_deprecated_imports.py`).
 - `tests/ase/` — `UPETCalculator`: energies/forces/stress, MD, non-conservative forces, uncertainty, rotational averaging — parametrized over `UPET_AVAILABLE_MODELS`. `_utils.py` holds the shared non-conservative-support expectations, imported as `from _utils import ...` (which works because pytest puts each test file's own directory on `sys.path`).
 - `tests/ase/dos/` and `tests/ase/explore/` — the DOS and explorer byproducts.
 - `tests/nvalchemi/` — `UPETWrapper`, split by concern: `test_wrapper_construction.py` (`__init__`, buffers, `ModelConfig`, properties), `test_wrapper_adapters.py` (`adapt_input` / `adapt_output`), `test_wrapper_forward.py` (`forward`, `compute_embeddings`), `test_wrapper_compile.py` (`torch.compile` parity), `test_wrapper_export.py` (`export_model`) and `test_wrapper_checkpoint.py` (integration against a real HuggingFace checkpoint). Shared constants, hypers and `AtomicData` builders live in `_helpers.py`; the fixtures in `conftest.py`. Every `test_wrapper_*.py` opens with `pytest.importorskip("nvalchemi")`, so the whole directory skips without the extra — `conftest.py` therefore imports `nvalchemi` only inside fixture bodies, never at module scope.
 - Test file basenames are unique across the whole tree (hence `test_dos_metadata.py`, not a second `test_metadata.py`): there are no `__init__.py` files, so pytest imports test modules into a flat namespace and duplicate basenames collide when running `pytest tests/` from the repository root.
 - Each suite has its own `changedir` in `tox.ini`; tests pull real checkpoints from HuggingFace, so they are network-bound by design.
 
-External dependencies to keep in mind: `metatrain` (pinned to `>=2026.4,<2026.5`), `metatomic-ase`, `nvalchemi-toolkit-ops` (pinned to `>=0.4.0,<0.5.0`), and `huggingface_hub`. Version bumps to these usually require matching updates to the warning allowlist in `pyproject.toml` and sometimes to `_version.py`.
+External dependencies to keep in mind: `metatrain` (pinned to `>=2026.5,<2026.6`), `metatomic-ase`, `nvalchemi-toolkit-ops` (pinned to `>=0.4.0,<0.5.0`), and `huggingface_hub`. Version bumps to these usually require matching updates to the warning allowlist in `pyproject.toml` and sometimes to `_version.py`.
 
 ## Documentation
 

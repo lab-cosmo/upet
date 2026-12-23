@@ -4,12 +4,17 @@ import re
 import warnings
 from functools import lru_cache
 from pathlib import Path
-from typing import List, Optional, Tuple, Union
+from typing import Any, Dict, List, Mapping, Optional, Tuple, Union
 
 import torch
 from huggingface_hub import HfApi, hf_hub_download
-from metatomic.torch import AtomisticModel
+from metatensor.torch import Labels, TensorMap
+from metatomic.torch import AtomisticModel, System
+from metatomic.torch.o3 import SymmetrizedModel
+from metatrain.llpr import LLPRUncertaintyModel
+from metatrain.utils.data.match_tmaps import match_layout
 from metatrain.utils.io import load_model as load_metatrain_model
+from metatrain.utils.wrapper import MetatrainModel
 from packaging.version import Version
 
 from ._metadata import get_upet_metadata
@@ -156,17 +161,6 @@ def upet_resolve_model(
     return size, version
 
 
-def _model_holding_the_metadata(model: torch.nn.Module) -> torch.nn.Module:
-    """Give back the model whose metadata ends up in the exported model.
-
-    An uncertainty model has metadata of its own, but the one of the model it
-    wraps takes precedence when exporting, so that is the one to look at (and to
-    fill in, for a checkpoint that came without any).
-    """
-    wrapped = getattr(model, "model", None)
-    return model if wrapped is None else wrapped
-
-
 def _resolve_and_download_checkpoint(
     model: str,
     size: Optional[str] = None,
@@ -217,11 +211,151 @@ def _resolve_and_download_checkpoint(
     return size, version, path
 
 
+class _LegacyLLPRUncertaintyModel(LLPRUncertaintyModel):
+    """LLPR model of a checkpoint written before metatrain 2026.5.
+
+    metatrain multiplies the uncertainties and ensemble deviations by the scales of
+    the target since then, while the multipliers calibrated before already include
+    them. It corrects the multipliers when upgrading a checkpoint, but can not do so
+    for per-atom targets, which have one scale for each atomic type and a single
+    multiplier. Their uncertainties would be scaled twice, so do not scale them here,
+    which gives the same values as the versions the checkpoints were calibrated with.
+    """
+
+    # targets whose multipliers already include the scales
+    scaled_multipliers: List[str]
+
+    def _to_target_units(
+        self,
+        systems: List[System],
+        name: str,
+        tensor: TensorMap,
+        selected_atoms: Optional[Labels],
+    ) -> TensorMap:
+        # same as the parent class (TorchScript does not support `super()`), except
+        # for the condition on `scaled_multipliers`
+        scaler = self.model.scaler
+        if scaler is not None and name in scaler.dataset_info.targets:
+            layout = scaler.dataset_info.targets[name].layout
+            tensor = match_layout(
+                tensor, layout, target_info_layout=layout, systems=systems
+            )
+            if name not in self.scaled_multipliers:
+                scaled: Dict[str, TensorMap] = scaler.apply_scales(
+                    systems, {name: tensor}, selected_atoms=selected_atoms
+                )
+                tensor = scaled[name]
+        layout = self.model.dataset_info.targets[name].layout
+        return match_layout(tensor, layout, target_info_layout=layout, systems=systems)
+
+
+# raised by metatrain for each target whose multipliers it can not correct
+_UNCORRECTED_MULTIPLIERS = re.compile(
+    r"the uncertainty of the per-atom target '(?P<target>[^']+)' in this LLPR "
+    r"checkpoint from before version 7 is no longer calibrated"
+)
+
+
+def load_checkpoint(path: Union[str, Path]) -> MetatrainModel:
+    """Load a metatrain checkpoint of any version, keeping the uncertainties it was
+    calibrated for.
+
+    The checkpoint itself is never modified, see
+    :py:class:`_LegacyLLPRUncertaintyModel` for the correction made to the model.
+    """
+    with warnings.catch_warnings(record=True) as caught:
+        # only record the warnings handled below, and leave the other filters as is
+        warnings.filterwarnings("always", message=_UNCORRECTED_MULTIPLIERS.pattern)
+        warnings.filterwarnings(
+            action="ignore",
+            message="PET assumes that Cartesian tensors of rank 2 are stress-like",
+        )
+        model = load_metatrain_model(path)
+    if not isinstance(model, MetatrainModel):
+        raise ValueError(f"'{path}' is an exported model, not a metatrain checkpoint")
+
+    uncorrected = set()
+    for warning in caught:
+        match = _UNCORRECTED_MULTIPLIERS.match(str(warning.message))
+        if match is None:
+            warnings.warn_explicit(
+                warning.message, warning.category, warning.filename, warning.lineno
+            )
+        else:
+            uncorrected.add(match.group("target"))
+
+    if len(uncorrected) > 0:
+        core = model.core
+        if type(core) is not LLPRUncertaintyModel or not uncorrected.issubset(
+            core.targets.keys()
+        ):
+            raise RuntimeError(
+                f"can not correct the uncertainties of {sorted(uncorrected)} in "
+                f"'{path}', this is likely an incompatibility with the installed "
+                "version of metatrain"
+            )
+        core.__class__ = _LegacyLLPRUncertaintyModel
+        core.scaled_multipliers = sorted(uncorrected)
+
+    return model
+
+
+def without_uncertainties(model: MetatrainModel) -> MetatrainModel:
+    """The model wrapped by an uncertainty model, or ``model`` if it is not one."""
+    if isinstance(model.core, LLPRUncertaintyModel):
+        return model.core.model
+    return model
+
+
+def set_num_neighbors(model: MetatrainModel, num_neighbors: int) -> None:
+    """Set the target number of neighbors of the adaptive cutoff of a PET model.
+
+    This must be done before exporting the model, and is only possible within the
+    range used for training.
+    """
+    pet = without_uncertainties(model).core
+    default = pet.hypers["num_neighbors_adaptive"]
+    if default is None:
+        raise ValueError(
+            "`num_neighbors` can not be set: this model does not use the adaptive "
+            "cutoff, and considers all the neighbors within the cutoff radius."
+        )
+
+    variable_range = pet.hypers["variable_num_neighbors_adaptive"]
+    if variable_range is None and num_neighbors != default:
+        raise ValueError(
+            f"`num_neighbors` can not be set to {num_neighbors}: this model was "
+            f"trained with a fixed number of neighbors ({default}). Only models "
+            "trained with `variable_num_neighbors_adaptive` support changing it."
+        )
+    if variable_range is not None:
+        low, high = variable_range
+        if not low <= num_neighbors <= high:
+            raise ValueError(
+                f"`num_neighbors` must be within [{low}, {high}], the range this "
+                f"model was trained with, got {num_neighbors}"
+            )
+
+    pet.set_num_neighbors_adaptive(num_neighbors, variable_range)
+
+
+def symmetrize_model(
+    model: AtomisticModel, rotational_average: Union[bool, Mapping[str, Any]]
+) -> AtomisticModel:
+    """Average the outputs of ``model`` over rotations, with the options of
+    ``SymmetrizedModel.wrap`` or the default ones for ``True``."""
+    options = {} if isinstance(rotational_average, bool) else rotational_average
+    # The default grid of `SymmetrizedModel` depends on the outputs of the model. For
+    # the ones without non-conservative outputs, it only has symmetries of cubic cells.
+    return SymmetrizedModel.wrap(model, **{"max_angular_momentum_grid": 5, **options})
+
+
 def _get_upet_exported_atomistic_model(
     model: Optional[str] = None,
     size: Optional[str] = None,
     version: Optional[Union[str, Version]] = "latest",
     checkpoint_path: Optional[Union[str, Path]] = None,
+    num_neighbors: Optional[int] = None,
 ) -> AtomisticModel:
     """
     Internal helper to load a UPET AtomisticModel without caching or TorchScript.
@@ -245,18 +379,20 @@ def _get_upet_exported_atomistic_model(
 
         size, version, path = _resolve_and_download_checkpoint(model, size, version)
 
-    with warnings.catch_warnings():
-        warnings.filterwarnings(
-            action="ignore",
-            message="PET assumes that Cartesian tensors of rank 2 are stress-like",
-        )
-        loaded_model = load_metatrain_model(path)
+    loaded_model = load_checkpoint(path)
 
-    described_model = _model_holding_the_metadata(loaded_model)
-    if not described_model.metadata.name:
-        described_model.metadata = get_upet_metadata(
-            model=model, size=size, version=str(version)
+    # Old checkpoints keep their metadata on the architecture, where the empty one of
+    # the wrapper takes precedence when exporting.
+    if not loaded_model.metadata.name:
+        pet_metadata = without_uncertainties(loaded_model).core.metadata
+        loaded_model.metadata = (
+            pet_metadata
+            if pet_metadata.name
+            else get_upet_metadata(model=model, size=size, version=str(version))
         )
+
+    if num_neighbors is not None:
+        set_num_neighbors(loaded_model, num_neighbors)
 
     return loaded_model.export()
 
@@ -267,6 +403,7 @@ def get_upet(
     size: Optional[str] = None,
     version: Optional[Union[str, Version]] = "latest",
     checkpoint_path: Optional[Union[str, Path]] = None,
+    num_neighbors: Optional[int] = None,
 ) -> AtomisticModel:
     """Get a metatomic ``AtomisticModel`` for a UPET MLIP.
 
@@ -279,9 +416,17 @@ def get_upet(
         If the filename follows standard naming (e.g., "pet-mad-s-v1.0.2.ckpt"),
         model/size/version are extracted automatically, while the `model` and
         `version` parameters are ignored.
+    :param num_neighbors: target number of neighbors of the adaptive cutoff. Only
+        available for models trained with a variable number of neighbors, and must
+        be within the training range (``variable_num_neighbors_adaptive``). If
+        ``None``, the default of the model is used.
     """
     exported_model = _get_upet_exported_atomistic_model(
-        model=model, size=size, version=version, checkpoint_path=checkpoint_path
+        model=model,
+        size=size,
+        version=version,
+        checkpoint_path=checkpoint_path,
+        num_neighbors=num_neighbors,
     )
 
     # TorchScript the inner model
@@ -301,9 +446,11 @@ def save_upet(
     *,
     model: Optional[str] = None,
     size: Optional[str] = None,
-    version: Optional[str] = "latest",
+    version: Optional[Union[str, Version]] = "latest",
     checkpoint_path: Optional[Union[str, Path]] = None,
     output: Optional[Union[str, Path]] = None,
+    num_neighbors: Optional[int] = None,
+    rotational_average: Union[bool, Mapping[str, Any]] = False,
 ):
     """
     Save the UPET model to a TorchScript file. These files can be used with
@@ -314,23 +461,36 @@ def save_upet(
     :param version: UPET version to use. Defaults to the latest stable version.
     :param checkpoint_path: path to a checkpoint file to load the model from.
     :param output: path for the output model. Defaults to "{model}-{size}-v{version}.pt"
-        or "model.pt" for non-standard checkpoint names.
+        or "model.pt" for non-standard checkpoint names, with
+        "-{num_neighbors}neighbors" and "-symmetrized" before the extension when using
+        these options.
+    :param num_neighbors: target number of neighbors of the adaptive cutoff, with the
+        same meaning as in :py:func:`get_upet`.
+    :param rotational_average: average the outputs of the saved model over rotations,
+        with the same options as :py:class:`upet.ase.UPETCalculator`.
     """
+    if checkpoint_path is None and model is not None:
+        size, version = upet_resolve_model(model, size, str(version or "latest"))
+
     exported_model = _get_upet_exported_atomistic_model(
-        model=model, size=size, version=version, checkpoint_path=checkpoint_path
+        model=model,
+        size=size,
+        version=version,
+        checkpoint_path=checkpoint_path,
+        num_neighbors=num_neighbors,
     )
+    if rotational_average:
+        exported_model = symmetrize_model(exported_model, rotational_average)
 
     if output is None:
         if checkpoint_path is not None:
             model, size, version = parse_checkpoint_filename(str(checkpoint_path))
-            if model and size and version:
-                output = f"{model}-{size}-v{version}.pt"
-            else:
-                output = "model.pt"
-        elif model and size:
-            output = f"{model}-{size}-v{version}.pt"
-        else:
-            output = "model.pt"
+        name = f"{model}-{size}-v{version}" if model else "model"
+        if num_neighbors is not None:
+            name += f"-{num_neighbors}neighbors"
+        if rotational_average:
+            name += "-symmetrized"
+        output = f"{name}.pt"
 
     exported_model.to("cpu").save(output)
     logging.info(f"Saved UPET model to {output}")

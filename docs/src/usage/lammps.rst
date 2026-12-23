@@ -20,7 +20,7 @@ Fetch and convert a UPET checkpoint from the HuggingFace repository:
 
 .. code-block:: bash
 
-   mtt export https://huggingface.co/lab-cosmo/upet/resolve/main/models/pet-mad-s-v1.6.0.ckpt -o model.pt
+   mtt export https://huggingface.co/lab-cosmo/upet/resolve/main/models/pet-mad-s-v2.0.0.ckpt -o model.pt
 
 This downloads the model and converts it to a TorchScript file compatible
 with LAMMPS, using ``metatomic`` and ``metatrain`` under the hood. Other

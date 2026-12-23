@@ -159,7 +159,7 @@ def test_embeddings_match_ase_features():
         cell=data.cell.squeeze().numpy(),
         pbc=[True, True, True],
     )
-    ase_output = ase_calculator._base_calculator.run_model(atoms, outputs=outputs)
+    ase_output = ase_calculator.calculator.run_model(atoms, outputs=outputs)
     ase_feature = ase_output["features"].block().values
 
     batch = Batch.from_data_list([data])
@@ -218,4 +218,36 @@ def test_metatrain_model_compatibility(real_wrapper_cpu):
     )
     assert np.allclose(nv_stress, ase_stress, atol=1e-5), (
         f"Stress mismatch: max |dS|={float((nv_stress - ase_stress).abs().max())}"
+    )
+
+
+@pytest.mark.parametrize("num_neighbors", [None, 8, 32])
+def test_num_neighbors_matches_ase(num_neighbors):
+    """PET-MAD-2 gives the same predictions as in ASE for any number of neighbors."""
+    options = {
+        "model": "pet-mad-xs",
+        "version": "2.0.0",
+        "num_neighbors": num_neighbors,
+        "dtype": torch.float64,
+    }
+    data = _crystal()
+    atoms = ase.Atoms(
+        positions=data.positions.numpy(),
+        numbers=data.atomic_numbers.numpy(),
+        cell=data.cell.squeeze().numpy(),
+        pbc=True,
+    )
+    atoms.rattle(0.05)
+    atoms.calc = UPETCalculator(**options, uncertainty_threshold=None)
+
+    batch = Batch.from_data_list([data])
+    batch.positions = torch.tensor(atoms.positions)
+    batch.cell = batch.cell.to(dtype=torch.float64)
+    compute_neighbors(batch, cutoff=CHECKPOINT_CUTOFF, format=NeighborListFormat.COO)
+    output = UPETWrapper.from_checkpoint(**options).forward(batch)
+
+    energy = output["energy"].detach().squeeze().item()
+    np.testing.assert_allclose(energy, atoms.get_potential_energy(), atol=1e-6)
+    np.testing.assert_allclose(
+        output["forces"].detach().numpy(), atoms.get_forces(), atol=1e-6
     )

@@ -18,7 +18,7 @@ using the ASE-compatible :py:class:`~upet.ase.UPETCalculator`:
    from ase.build import bulk
 
    atoms = bulk("Si", cubic=True, a=5.43, crystalstructure="diamond")
-   calculator = UPETCalculator(model="pet-mad-s", version="1.6.0", device="cpu")
+   calculator = UPETCalculator(model="pet-mad-s", version="2.0.0", device="cpu")
    atoms.calc = calculator
 
    energy = atoms.get_potential_energy()

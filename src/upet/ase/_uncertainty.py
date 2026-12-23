@@ -31,6 +31,12 @@ UQ_NC_ERROR_MSG = (
     "for non-conservative outputs."
 )
 
+UQ_NC_STRESS_NAN_ERROR_MSG = (
+    "Non-conservative stress uncertainties/ensembles are not available for PET-MAD "
+    "v1.6.0, whose checkpoints only give NaN. Use the conservative ones, or PET-MAD "
+    "v2.0.0."
+)
+
 
 def stress_ensemble_to_voigt(stress_ensemble: np.ndarray) -> np.ndarray:
     """Convert a [3, 3, n_ensemble] stress ensemble to Voigt [6, n_ensemble].

@@ -77,7 +77,8 @@ class PETMADDOSCalculator(ase.calculators.calculator.Calculator):
         self._fermi_model = fermi_model
         self.sigmoid = torch.nn.Sigmoid()
 
-        self.output_size = len(model.module.property_labels["mtt::dos"][0])
+        dos_layout = model.module.dataset_info.targets["mtt::dos"].layout
+        self.output_size = len(dos_layout.block().properties)
         self.sigma = torch.tensor(
             0.3
         )  # Standard deviation for Gaussian broadening in eV

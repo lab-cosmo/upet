@@ -53,7 +53,7 @@ class PETMADFeaturizer:
     Usage example:
         >>> import ase.io
         >>> import chemiscope
-        >>> from upet.explore import PETMADFeaturizer
+        >>> from upet.ase.explore import PETMADFeaturizer
 
         >>> # Load structures
         >>> frames = ase.io.read("dataset.xyz", ":")
@@ -123,7 +123,7 @@ class PETMADFeaturizer:
             supported_devices=["cpu", "cuda"],
             dtype=dtype_to_str(self.dtype),
             interaction_range=0.0,
-            atomic_types=explorer.pet.atomic_types,
+            atomic_types=petmad.capabilities().atomic_types,
         )
 
         self.mad_explorer = mta.AtomisticModel(explorer.eval(), METADATA, capabilities)

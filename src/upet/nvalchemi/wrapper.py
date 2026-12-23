@@ -31,13 +31,13 @@ programmatically via :func:`upet.list_upet`)::
     import torch
 
     model = UPETWrapper.from_checkpoint(
-        model="pet-mad-s", version="1.6.0", device=torch.device("cuda")
+        model="pet-mad-s", version="2.0.0", device=torch.device("cuda")
     )
 
-Or load a local checkpoint file directly (e.g. ``pet-mad-xs-v1.6.0.ckpt``)::
+Or load a local checkpoint file directly (e.g. ``pet-mad-xs-v2.0.0.ckpt``)::
 
     model = UPETWrapper.from_checkpoint(
-        checkpoint_path="pet-mad-xs-v1.6.0.ckpt", device=torch.device("cuda")
+        checkpoint_path="pet-mad-xs-v2.0.0.ckpt", device=torch.device("cuda")
     )
 
 Notes
@@ -76,11 +76,15 @@ from nvalchemi.models.base import (
 )
 from torch import nn
 
-from .._models import _resolve_and_download_checkpoint
+from .._models import (
+    _resolve_and_download_checkpoint,
+    load_checkpoint,
+    set_num_neighbors,
+    without_uncertainties,
+)
 from .utils import (
     ENERGY_OUTPUT_SHAPES,
-    decode_tensor_map_values,
-    ensure_hostlist_stub,
+    extract_energy_baseline,
     filter_state_dict,
     ignore_nonleaf_grad_warning,
     normalize_hypers,
@@ -90,7 +94,6 @@ from .utils import (
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-ensure_hostlist_stub()
 
 __all__ = ["UPETWrapper"]
 
@@ -134,12 +137,13 @@ class UPETWrapper(nn.Module, BaseModelMixin):
 
         self.atomic_types = list(atomic_types)
         self.hypers = normalize_hypers(hypers)
-        # Width of the adaptive-cutoff smooth taper; not cached on
-        # ``PETBackend`` itself, so the wrapper keeps its own copy to pass
-        # into ``preprocess`` at call time.
-        self._cutoff_width_adaptive = float(self.hypers["cutoff_width_adaptive"])
 
         self.backend = PETBackend(self.hypers, self.atomic_types)
+        # not read from the hypers by the backend
+        self.backend._set_num_neighbors_adaptive(
+            self.hypers["num_neighbors_adaptive"],
+            self.hypers["variable_num_neighbors_adaptive"],
+        )
         self.backend.add_output("energy", ENERGY_OUTPUT_SHAPES)
 
         # Set to True by `from_checkpoint(compile_model=True)`, which
@@ -263,7 +267,8 @@ class UPETWrapper(nn.Module, BaseModelMixin):
             single-graph ``Batch``.
         :return: Keyword arguments for ``PETBackend.preprocess``:
             ``positions``, ``centers``, ``neighbors``, ``species``,
-            ``cells``, ``cell_shifts``, ``system_indices``.
+            ``cells``, ``cell_shifts``, ``cell_contributions``,
+            ``system_indices``.
         """
         if isinstance(data, AtomicData):
             data = Batch.from_data_list([data])
@@ -293,7 +298,8 @@ class UPETWrapper(nn.Module, BaseModelMixin):
 
         :param data: Batch whose ``positions`` are already prepared.
         :param dtype: Model dtype, used to cast ``cells``.
-        :return: Keyword arguments for ``PETBackend.preprocess``.
+        :return: Keyword arguments for ``PETBackend.preprocess``, plus the
+            ``cells`` needed by ``PETBackend.predict``.
         """
         positions = data.positions
         device = positions.device
@@ -325,6 +331,17 @@ class UPETWrapper(nn.Module, BaseModelMixin):
         else:
             cells = raw_cell.to(dtype=dtype, device=device)
 
+        # Contributions of the cell shifts to the edge vectors [E, 3], computed
+        # the same way as metatrain's ``concatenate_structures``.
+        if num_graphs == 1:
+            cell_contributions = cell_shifts.to(dtype) @ cells[0]
+        else:
+            cell_contributions = torch.einsum(
+                "ea,eab->eb",
+                cell_shifts.to(dtype),
+                cells[system_indices[centers]],
+            )
+
         return {
             "positions": positions,
             "centers": centers,
@@ -332,6 +349,7 @@ class UPETWrapper(nn.Module, BaseModelMixin):
             "species": species,
             "cells": cells,
             "cell_shifts": cell_shifts,
+            "cell_contributions": cell_contributions,
             "system_indices": system_indices,
         }
 
@@ -417,10 +435,10 @@ class UPETWrapper(nn.Module, BaseModelMixin):
                 inputs["centers"],
                 inputs["neighbors"],
                 inputs["species"],
-                inputs["cells"],
+                inputs["cell_contributions"],
                 inputs["cell_shifts"],
                 inputs["system_indices"],
-                self._cutoff_width_adaptive,
+                int(data.num_graphs),
             )
             node_features_list, edge_features_list = self.backend.calculate_features(
                 batch_data
@@ -526,10 +544,10 @@ class UPETWrapper(nn.Module, BaseModelMixin):
                     inputs["centers"],
                     inputs["neighbors"],
                     inputs["species"],
-                    inputs["cells"],
+                    inputs["cell_contributions"],
                     inputs["cell_shifts"],
                     inputs["system_indices"],
-                    self._cutoff_width_adaptive,
+                    int(data.num_graphs),
                 )
                 node_features_list, edge_features_list = (
                     self.backend.calculate_features(batch_data)
@@ -578,6 +596,7 @@ class UPETWrapper(nn.Module, BaseModelMixin):
         checkpoint_path: Path | str | None = None,
         device: torch.device | None = None,
         compile_model: bool = False,
+        num_neighbors: int | None = None,
         **compile_kwargs: Any,
     ) -> "UPETWrapper":
         """Load a UPET/PET checkpoint from disk or HuggingFace.
@@ -610,19 +629,24 @@ class UPETWrapper(nn.Module, BaseModelMixin):
         :param compile_model: ``torch.compile`` the three backend building
             blocks. Sets eval mode and freezes parameters; the model is
             **inference-only** after this step.
+        :param num_neighbors: Target number of neighbors of the adaptive
+            cutoff. Only available for models trained with a variable number
+            of neighbors, and must be within the training range (the
+            ``variable_num_neighbors_adaptive`` hyper-parameter). It is set
+            before compiling. If ``None``, the default of the model is used.
         :param compile_kwargs: Forwarded verbatim to each ``torch.compile``
             call (e.g. ``fullgraph=True``, ``mode=...``, ``dynamic=...``).
         :return: The loaded wrapper.
         :raises ValueError: When ``compile_model`` is requested for a
-            ``'grid'`` adaptive-cutoff model, or when neither
-            *checkpoint_path* nor *model* is given.
+            ``'grid'`` adaptive-cutoff model, when neither
+            *checkpoint_path* nor *model* is given, or when *num_neighbors*
+            is not supported by the model.
         :raises FileNotFoundError: When *checkpoint_path* is neither an
             existing local file nor a parseable named model.
         """
         # Make sure metatomic's custom torch ops are registered before
         # torch.load, otherwise the ScriptObject metadata unpickling fails.
         import metatomic.torch  # noqa: F401
-        from metatrain.pet import PET
 
         if device is None:
             device = torch.device("cpu")
@@ -641,42 +665,18 @@ class UPETWrapper(nn.Module, BaseModelMixin):
                 "with `version`)."
             )
 
-        raw = torch.load(str(checkpoint_path), weights_only=False, map_location="cpu")
+        loaded = without_uncertainties(load_checkpoint(checkpoint_path))
+        if num_neighbors is not None:
+            set_num_neighbors(loaded, num_neighbors)
+        pet = loaded.core
 
-        if isinstance(raw, dict) and "wrapped_model_checkpoint" in raw:
-            raw = raw["wrapped_model_checkpoint"]
+        atomic_types = list(pet.dataset_info.atomic_types)
+        composition_energy, scale_energy = extract_energy_baseline(loaded)
 
-        # Bring an old checkpoint up to the current model version (adds the
-        # `backend.` prefix and any missing hypers). Mutates `raw` in place.
-        raw = PET.upgrade_checkpoint(raw)
-
-        model_data = raw["model_data"]
-        hypers = dict(model_data["model_hypers"])
-        atomic_types = list(model_data["dataset_info"].atomic_types)
-        # Prefer the best weights (``best_model_state_dict``); fall back to
-        # the last epoch (``model_state_dict``). Exported / best-only
-        # checkpoints carry only the former.
-        raw_sd = raw.get("best_model_state_dict") or raw.get("model_state_dict")
-        if raw_sd is None:
-            raise KeyError(
-                "Checkpoint has neither 'best_model_state_dict' nor "
-                "'model_state_dict' keys. Checkpoint may be corrupted or not "
-                "a PET checkpoint."
-            )
-
-        composition_values = decode_tensor_map_values(
-            raw_sd["additive_models.0.energy_composition_buffer"]
-        )  # [num_species, 1]
-        composition_energy = composition_values.squeeze(-1).clone()
-        scale_values = decode_tensor_map_values(
-            raw_sd["scaler.energy_scaler_buffer"]
-        )  # [1, 1]
-        scale_energy = scale_values.reshape(()).clone()
-
-        backend_sd = filter_state_dict(raw_sd)
+        backend_sd = filter_state_dict(pet.state_dict())
         wrapper = cls(
             atomic_types=atomic_types,
-            hypers=hypers,
+            hypers=dict(pet.hypers),
             composition_energy=composition_energy,
             scale_energy=scale_energy,
         )

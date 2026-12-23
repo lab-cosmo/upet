@@ -13,7 +13,6 @@ import os
 import pathlib
 import subprocess
 import sys
-import types
 from typing import TYPE_CHECKING
 
 import pytest
@@ -24,20 +23,6 @@ if TYPE_CHECKING:
     from nvalchemi.data import Batch
 
     from upet.nvalchemi import UPETWrapper
-
-
-# metatrain.pet.__init__ imports metatrain.pet.trainer, which imports
-# metatrain.utils.distributed.slurm, which pulls in `hostlist` — a SLURM-only
-# helper most environments don't have installed. Stub it out so the import
-# chain resolves and these tests can still exercise PET's pure-torch code
-# paths. (upet.nvalchemi.wrapper does the same thing internally, but only
-# once it is imported, so this stays self-contained regardless of import
-# order.)
-if "hostlist" not in sys.modules:
-    try:
-        import hostlist  # noqa: F401
-    except ImportError:
-        sys.modules["hostlist"] = types.ModuleType("hostlist")
 
 
 def _use_torch_libomp() -> None:

@@ -14,6 +14,11 @@ The following pre-trained UPET models are available:
      - Available sizes
      - To be used for
      - Training set
+   * - PET-MAD-2
+     - r2SCAN
+     - XS, S, M
+     - materials, surfaces & molecules (102 elements)
+     - OMat → MAD-2.0
    * - PET-MAD-1.6
      - r2SCAN
      - XS, S, M
@@ -57,7 +62,7 @@ The following pre-trained UPET models are available:
 
 Recommended usage:
 
-- **PET-MAD v1.6.0** for molecular dynamics simulations of materials,
+- **PET-MAD v2.0.0** for molecular dynamics simulations of materials,
   surfaces, interfaces, solutions, metal complexes and other challenging
   systems.
 - **PET-OAM** for materials discovery tasks (convex hull energies,
@@ -68,6 +73,35 @@ Recommended usage:
   electrolytes.
 - **PET-MOLS** for organic molecular crystals, in particular NMR
   crystallography.
+
+What's new in PET-MAD-2
+-----------------------
+
+PET-MAD-2 (v2.0.0) comes in the same XS, S and M sizes as PET-MAD-1.6, and covers
+the same 102 elements at the r2SCAN level of theory.
+
+- **Energy reference.** Energies are now referenced to *spin-polarized* isolated
+  atoms. The ``nsp`` variant gives them with respect to *non-spin-polarized* atoms,
+  the reference of PET-MAD-1.6. Only the energies change: the forces, stress and
+  uncertainties of the two variants are identical.
+
+  .. code-block:: python
+
+     from upet.ase import UPETCalculator
+
+     calculator = UPETCalculator(
+         model="pet-mad-s", version="2.0.0", device="cpu", variants={"energy": "nsp"}
+     )
+
+- **Variable number of neighbors.** The target number of neighbors of the adaptive
+  cutoff can be chosen when loading the model with ``num_neighbors``, within the
+  range it was trained with: 8 to 32 for XS (16 by default), 16 to 64 for S (24 by
+  default) and 24 to 72 for M (32 by default). See :ref:`ase-num-neighbors`.
+- **Uncertainties of the non-conservative stress** are available, unlike for
+  PET-MAD-1.6 (see :ref:`ase-uncertainty`).
+
+The previous versions remain available and can still be requested explicitly, e.g.
+with ``version="1.6.0"``.
 
 What's new in PET-MAD-1.6
 -------------------------
@@ -113,9 +147,11 @@ architecture hyperparameters, introduced as the PET-OMat Pareto front in
 Appendix A). The same naming convention is reused for the other UPET
 families (PET-MAD, PET-OMAD, PET-OMATPES, PET-SPICE), so that e.g.
 PET-MAD-S and PET-OMat-S share the same architectural budget.
-Please note, that for PET-MAD-1.6 XS, S, and M sizes the number of neighbors
-in the adaptive-cutoff graph construction is increased compared to previous
+Please note, that for PET-MAD-1.6 and PET-MAD-2 XS, S, and M sizes the number of
+neighbors in the adaptive-cutoff graph construction is increased compared to previous
 models, the old values are therefore reported in parentheses in the table below.
+For PET-MAD-2, these are the default values, and the parameter counts are slightly
+higher than in the table: 4.8 M, 27.3 M and 111.7 M for XS, S and M.
 
 
 .. list-table::
@@ -231,6 +267,9 @@ corresponding force and stress quantities through
 :py:meth:`~upet.ase.UPETCalculator.get_stress_ensemble`
 (LLPR + shallow-ensemble heads, see :ref:`ase-uncertainty` for usage):
 
+- ``pet-mad-xs`` v2.0.0
+- ``pet-mad-s`` v2.0.0
+- ``pet-mad-m`` v2.0.0
 - ``pet-mad-xs`` v1.6.0
 - ``pet-mad-s`` v1.6.0
 - ``pet-mad-m`` v1.6.0

@@ -6,16 +6,16 @@
 </div>
 
 > [!NOTE]
-> The PET-MAD-1.6 models trained for 102 elements at the r2SCAN level of theory are
-> now available! On top of the MAD-1.5 training data, they were additionally trained 
-> on catalytic surfaces, and therefore have better accuracy for surface reactions 
-> and adsorption energies. They also come in a new **M** size. Check out the
-> [documentation](https://lab-cosmo.github.io/upet/latest/models.html)
-> and updated [preprint](https://arxiv.org/abs/2603.02089) for more details.
-> Try them out and let us know what you think!
+> The PET-MAD-2 models are now available in the XS, S and M sizes! They cover 102
+> elements at the r2SCAN level of theory, and let you choose the number of neighbors
+> each atom sees when running the model, to trade accuracy for speed. Their energies
+> are referenced to **spin-polarized** isolated atoms by default to yield more accurate
+> atomization energies, so they are not directly comparable to older versions of the
+> PET-MAD models. Check out the [documentation](https://lab-cosmo.github.io/upet/latest/models.html)
+> for more details. Try them out and let us know what you think!
 ```py
 from upet.ase import UPETCalculator
-calculator = UPETCalculator(model="pet-mad-s", version="1.6.0", device="cuda")
+calculator = UPETCalculator(model="pet-mad-s", version="2.0.0", device="cuda")
 ```
 
 > [!NOTE]
@@ -27,7 +27,7 @@ calculator = UPETCalculator(model="pet-mad-s", version="1.6.0", device="cuda")
 > and try it yourself!
 ```py
 from upet.nvalchemi import UPETWrapper
-model = UPETWrapper.from_checkpoint(model="pet-mad-s", version="1.6.0", device="cuda")
+model = UPETWrapper.from_checkpoint(model="pet-mad-s", version="2.0.0", device="cuda")
 ```
 
 
@@ -69,7 +69,7 @@ from upet.ase import UPETCalculator
 from ase.build import bulk
 
 atoms = bulk("Si", cubic=True, a=5.43, crystalstructure="diamond")
-calculator = UPETCalculator(model="pet-mad-s", version="1.6.0", device="cpu")
+calculator = UPETCalculator(model="pet-mad-s", version="2.0.0", device="cpu")
 atoms.calc = calculator
 
 energy = atoms.get_potential_energy()
@@ -111,7 +111,7 @@ list_upet()
 ## Pre-trained models
 
 UPET ships several pre-trained model families (PET-MAD, PET-OAM, PET-OMat,
-PET-OMATPES, PET-SPICE) at multiple sizes. PET-MAD-1.6 (XS, S, M) is the
+PET-OMATPES, PET-SPICE) at multiple sizes. PET-MAD-2 (XS, S, M) is the
 recommended choice for molecular dynamics, while PET-OAM is the one for
 materials discovery. The full table with supported elements, training sets,
 and recommended use cases is in the
@@ -147,7 +147,7 @@ If you found our models useful, please cite the corresponding articles. The
 full list with copy-pasteable BibTeX is also available in the
 [documentation](https://lab-cosmo.github.io/upet/latest/cite.html).
 
-PET-MAD-1.6 or PET-MAD-1.5:
+PET-MAD-2, PET-MAD-1.6 or PET-MAD-1.5:
 ```bibtex
 @misc{PET-MAD-1.6-2026,
       title={High-quality, high-information datasets for universal atomistic machine learning},

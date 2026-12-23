@@ -53,19 +53,10 @@ def hf_hub_download_url(
 
 
 def __getattr__(name: str):
-    # Deprecated: `align_dos` moved to `upet.ase.dos.utils`. Resolved lazily
-    # (PEP 562) so importing `upet.utils` itself doesn't warn - only
-    # accessing this specific, moved attribute does.
+    # name the new path of `align_dos`, instead of only saying that it does not exist
     if name == "align_dos":
-        import warnings
-
-        from .ase.dos.utils import align_dos
-
-        warnings.warn(
-            "upet.utils.align_dos is deprecated, use `from upet.ase.dos.utils "
-            "import align_dos` instead.",
-            DeprecationWarning,
-            stacklevel=2,
+        raise ImportError(
+            "upet.utils.align_dos has been removed; use `from upet.ase.dos.utils "
+            "import align_dos` instead."
         )
-        return align_dos
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

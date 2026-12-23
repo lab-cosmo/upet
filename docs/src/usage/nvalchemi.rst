@@ -38,7 +38,7 @@ list, and evaluate:
    from upet.nvalchemi import UPETWrapper
 
    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-   model = UPETWrapper.from_checkpoint(model="pet-mad-s", version="1.6.0", device=device)
+   model = UPETWrapper.from_checkpoint(model="pet-mad-s", version="2.0.0", device=device)
 
    atoms = bulk("Si", cubic=True, a=5.43, crystalstructure="diamond")
    data = AtomicData.from_atoms(atoms, device=device)
@@ -80,6 +80,19 @@ evaluates all of them together:
 ``outputs["energy"]`` comes back with one row per input structure, and
 ``outputs["forces"]`` is stacked over all atoms in the batch in the same
 order as ``data_list``.
+
+Number of neighbors
+^^^^^^^^^^^^^^^^^^^
+
+For models trained with a variable number of neighbors of the adaptive
+cutoff, the target number of neighbors can be chosen when loading the
+model, also with ``compile_model=True`` (see :ref:`ase-num-neighbors` for details):
+
+.. code-block:: python
+
+   model = UPETWrapper.from_checkpoint(
+       model="pet-mad-s", version="2.0.0", device=device, num_neighbors=16
+   )
 
 
 Examples

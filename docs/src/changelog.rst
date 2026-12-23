@@ -4,10 +4,42 @@ Changelog
 Unreleased changes
 ------------------
 
+- Added the PET-MAD v2.0.0 models (sizes XS, S and M), now the default version of
+  ``pet-mad-xs``, ``pet-mad-s`` and ``pet-mad-m``. Their energies are referenced to
+  spin-polarized isolated atoms: use ``variants={"energy": "nsp"}`` for the
+  reference of PET-MAD v1.6.0. See :ref:`models`.
 - Fixed :py:class:`~upet.ase.UPETCalculator` leaking stale per-atom results
   across structures when ``rotational_average_order`` is set (#165).
 - Fixed :py:class:`~upet.ase.UPETCalculator` returning cached results when only
   ``atoms.info["charge"]`` or ``atoms.info["spin"]`` changes (#173).
+- Fixed :py:class:`~upet.ase.UPETCalculator` failing for the energy variants of models
+  with uncertainties, such as ``variants={"energy": "nsp"}`` for PET-MAD v2.0.0 (#180).
+- Fixed the default file name of :py:func:`~upet.save_upet` containing ``latest``
+  instead of the version of the model (#180).
+- Added a ``num_neighbors`` option to :py:class:`~upet.ase.UPETCalculator`,
+  :py:func:`~upet.get_upet`, :py:func:`~upet.save_upet` and
+  :py:meth:`UPETWrapper.from_checkpoint
+  <upet.nvalchemi.UPETWrapper.from_checkpoint>`, to choose the target
+  number of neighbors of the adaptive cutoff of models trained with a
+  variable number of neighbors (#180).
+- Added a ``rotational_average`` option to :py:class:`~upet.ase.UPETCalculator` and
+  :py:func:`~upet.save_upet`, so that averaged models can also be saved for other
+  engines. The energy uncertainty and ensemble are now averaged as well (#178, #180).
+- ``forces_rot_std`` and ``stress_rot_std`` are now root mean squares over the Cartesian
+  components, and only available for non-conservative forces and stress.
+- Deprecated ``rotational_average_order`` and ``rotational_average_batch_size``. They
+  now use a finer grid for the same order: the previous one underestimated
+  ``energy_rot_std`` for cubic crystals.
+- Updated to ``metatrain`` v2026.5. ``pet-mols-s`` now only accepts the 12
+  elements it was trained on. The uncertainties of the published checkpoints are
+  unchanged: the ones of the non-conservative forces, which ``metatrain`` can not
+  convert to its new convention, are corrected when loading the checkpoint.
+- The non-conservative stress uncertainties and ensembles of PET-MAD v1.6.0 now raise a
+  ``NotImplementedError``, since they were always ``NaN``. Use the conservative ones, or
+  PET-MAD v2.0.0.
+- Removed the import paths deprecated in v0.3.0: ``upet.calculator``, ``upet.explore``
+  and ``upet.utils.align_dos`` now raise an ``ImportError``. Use ``upet.ase``,
+  ``upet.ase.dos``, ``upet.ase.explore`` and ``upet.ase.dos.utils`` instead.
 
 0.3.1
 -----
