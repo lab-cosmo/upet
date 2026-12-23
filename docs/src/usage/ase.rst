@@ -190,6 +190,8 @@ uncertainty quantification, but not vice versa. They are not available for
 PET-MAD v1.6.0, where they are not calibrated.
 
 
+.. _ase-rotational-averaging:
+
 Rotational averaging
 --------------------
 
@@ -199,53 +201,85 @@ than the overall model error, but in some cases (geometry optimization or
 phonon calculations of highly symmetric structures) it can be beneficial
 to enforce additional rotational averaging.
 
-Pass a ``rotational_average_order`` to the calculator:
+Pass ``rotational_average=True`` to the calculator to enable it:
 
 .. code-block:: python
 
-   from upet.ase import UPETCalculator
    from ase.build import bulk
+   from upet.ase import UPETCalculator
 
    atoms = bulk("Si", cubic=True, a=5.43, crystalstructure="diamond")
-   calculator = UPETCalculator(
-       model="pet-mad-s",
-       version="1.6.0",
-       device="cpu",
-       rotational_average_order=3,
+   atoms.calc = UPETCalculator(
+       model="pet-mad-s", version="2.0.0", device="cpu", rotational_average=True
    )
-   atoms.calc = calculator
    energy = atoms.get_potential_energy()
    forces = atoms.get_forces()
-   stresses = atoms.get_stress()
+   stress = atoms.get_stress()
 
-Predictions are averaged over a Lebedev quadrature of the O(3) group at
-the requested order (here 3). Higher orders are more accurate but
-costlier.
+The predictions are then averaged over a grid of rotations and their inversions,
+with :py:class:`metatomic.torch.o3.SymmetrizedModel`. Pass a dictionary instead of
+``True`` to change the settings. It can contain any keyword argument of
+:py:meth:`SymmetrizedModel.wrap <metatomic.torch.o3.SymmetrizedModel.wrap>`:
 
-By default, all transformed structures are evaluated in a single batch,
-which can be memory-intensive for large systems. Reduce memory pressure
-by setting ``rotational_average_batch_size`` to a smaller value:
+- ``max_angular_momentum_grid``: the degree of the grid, i.e. the highest angular
+  momentum averaged out exactly (5 by default). Higher degrees are more accurate but
+  costlier. Avoid degrees from 1 to 4: with a degree of 3, all the rotations are
+  symmetries of a cubic cell, so the average has no effect and ``energy_rot_std`` is
+  zero for cubic crystals.
+- ``include_inversion``: average over the inversion as well (``True`` by default).
+- ``random_transformation``: apply a new random rotation to the grid at every call
+  (``False`` by default). With ``"max_angular_momentum_grid": 0``, the model is
+  evaluated in a single random orientation, e.g. for molecular dynamics.
+- ``batch_size``: the number of rotated structures evaluated at once (32 by default).
+  Reduce it to lower the memory usage for large systems.
+
+The averages are accumulated in the dtype of the model, i.e. float32 for the
+UPET models. Pass ``dtype=torch.float64`` to the calculator for more accurate
+averages, at a higher cost.
+
+The standard deviations of the predictions over the rotations are available in the
+``results`` of the calculator:
 
 .. code-block:: python
 
-   from upet.ase import UPETCalculator
+   energy_rot_std = atoms.calc.results["energy_rot_std"]
 
-   calculator = UPETCalculator(
-       model="pet-mad-s",
-       version="1.6.0",
-       device="cpu",
-       rotational_average_order=3,
-       rotational_average_batch_size=8,
+``energies_rot_std`` is also available when computing per-atom energies. So are
+``forces_rot_std`` (one value per atom) and ``stress_rot_std`` for non-conservative
+forces and stress. The conservative ones are derivatives of the averaged energy, and
+have no such value.
+
+These are the equivariance error :math:`A_\alpha` of `Domina et al.
+<https://arxiv.org/abs/2603.24638>`_, divided by the square root of the number of
+Cartesian components: :math:`\sqrt{3}` for the forces and :math:`\sqrt{9}` for the
+stress. This makes them root mean squares over the components, which can be compared
+to the usual RMSE of the model.
+
+The energy uncertainty and ensemble (see :ref:`ase-uncertainty`) are averaged as
+well, but not the forces and stress ones.
+
+:py:func:`upet.save_upet` accepts the same option, to use a rotationally averaged model
+in any simulation engine (LAMMPS, i-PI, ...):
+
+.. code-block:: python
+
+   from upet import save_upet
+
+   save_upet(
+       model="pet-mad",
+       size="s",
+       version="2.0.0",
+       output="pet-mad-s-symmetrized.pt",
+       rotational_average=True,
    )
 
-After the evaluation, rotational averaging error statistics are available
-on the calculator's ``results`` dictionary:
+.. note::
 
-.. code-block:: python
-
-   energy_rot_std = calculator.results["energy_rot_std"]
-   forces_rot_std = calculator.results["forces_rot_std"]
-   stresses_rot_std = calculator.results["stresses_rot_std"]
+   ``rotational_average_order`` and ``rotational_average_batch_size`` are
+   deprecated. Replace ``rotational_average_order=3,
+   rotational_average_batch_size=8`` with
+   ``rotational_average={"max_angular_momentum_grid": 6, "batch_size": 8}``: the
+   degree of the grid is twice the previous order.
 
 
 Empirical dispersion corrections (D3)

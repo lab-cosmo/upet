@@ -217,13 +217,21 @@ def test_uncertainty_threshold_with_variant():
         atoms.get_potential_energy()
 
 
-def test_energy_variant():
+@pytest.mark.parametrize(
+    "rotational_average", [False, {"max_angular_momentum_grid": 3, "batch_size": 8}]
+)
+def test_energy_variant(rotational_average):
     """The ``nsp`` energy of PET-MAD v2.0.0 only differs by its reference."""
     atoms = bulk("Si", cubic=True, a=5.43, crystalstructure="diamond")
     atoms.rattle(0.05)
     energies, others = [], []
     for variants in (None, {"energy": "nsp"}):
-        calc = UPETCalculator(model="pet-mad-xs", version="2.0.0", variants=variants)
+        calc = UPETCalculator(
+            model="pet-mad-xs",
+            version="2.0.0",
+            variants=variants,
+            rotational_average=rotational_average,
+        )
         atoms.calc = calc
         energies.append(atoms.get_potential_energy())
         others.append(
@@ -253,21 +261,35 @@ def test_pet_mols_rejects_unsupported_elements():
 
 
 def test_uncertainty_with_rotational_averaging():
-    # uncertainty outputs are requested from the base model, so they are available
-    # but not themselves rotationally averaged
     atoms = bulk("Si", cubic=True, a=5.43, crystalstructure="diamond")
+    atoms.rattle(0.05)
     calc = UPETCalculator(
-        model="pet-mad-s", version="1.6.0", rotational_average_order=3
+        model="pet-mad-xs",
+        version="2.0.0",
+        rotational_average={"max_angular_momentum_grid": 3, "batch_size": 8},
     )
-    plain_calc = UPETCalculator(model="pet-mad-s", version="1.6.0")
+    plain_calc = UPETCalculator(model="pet-mad-xs", version="2.0.0")
 
-    assert np.allclose(
-        calc.get_energy_uncertainty(atoms),
-        plain_calc.get_energy_uncertainty(atoms),
+    # the energy uncertainty and ensemble are averaged over rotations, like the
+    # energy itself: close to, but not exactly, the ones of the plain model
+    averaged = calc.get_energy_uncertainty(atoms)
+    plain = plain_calc.get_energy_uncertainty(atoms)
+    assert not np.allclose(averaged, plain, rtol=0.0, atol=1e-8)
+    np.testing.assert_allclose(averaged, plain, rtol=0.1)
+
+    # the forces and stress ensembles are not averaged
+    np.testing.assert_allclose(
+        calc.get_forces_uncertainty(atoms, non_conservative=True),
+        plain_calc.get_forces_uncertainty(atoms, non_conservative=True),
         atol=1e-6,
     )
-    assert np.allclose(
+    np.testing.assert_allclose(
         calc.get_forces_uncertainty(atoms),
         plain_calc.get_forces_uncertainty(atoms),
+        atol=1e-6,
+    )
+    np.testing.assert_allclose(
+        calc.get_stress_uncertainty(atoms),
+        plain_calc.get_stress_uncertainty(atoms),
         atol=1e-6,
     )

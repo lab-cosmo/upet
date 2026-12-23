@@ -5,7 +5,9 @@ resolved :py:class:`ase.Atoms`. Whether the model provides these outputs at all
 is decided by the caller, which is the only one able to say so.
 """
 
-from typing import Tuple
+import contextlib
+import warnings
+from typing import Iterator, Tuple
 
 import numpy as np
 from ase import Atoms
@@ -37,6 +39,18 @@ UQ_NC_UNCALIBRATED_ERROR_MSG = (
 )
 
 
+@contextlib.contextmanager
+def ignore_float32_averaging_warning() -> Iterator[None]:
+    """Silence the warning ``SymmetrizedModel`` gives on every float32 evaluation."""
+    with warnings.catch_warnings():
+        warnings.filterwarnings(
+            "ignore",
+            message="SymmetrizedModel is running in float32",
+            category=UserWarning,
+        )
+        yield
+
+
 def stress_ensemble_to_voigt(stress_ensemble: np.ndarray) -> np.ndarray:
     """Convert a [3, 3, n_ensemble] stress ensemble to Voigt [6, n_ensemble].
 
@@ -57,6 +71,7 @@ def stress_ensemble_to_voigt(stress_ensemble: np.ndarray) -> np.ndarray:
     )
 
 
+@ignore_float32_averaging_warning()
 def run_direct_uq(
     calculator: MetatomicCalculator,
     atoms: Atoms,
@@ -81,6 +96,7 @@ def run_direct_uq(
     return outputs[key].block().values.detach().cpu().numpy().squeeze()
 
 
+@ignore_float32_averaging_warning()
 def run_gradient_ensemble_uq(
     calculator: MetatomicCalculator,
     atoms: Atoms,

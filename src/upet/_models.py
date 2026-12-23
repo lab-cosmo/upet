@@ -4,11 +4,12 @@ import re
 import warnings
 from functools import lru_cache
 from pathlib import Path
-from typing import List, Optional, Tuple, Union
+from typing import Any, List, Mapping, Optional, Tuple, Union
 
 import torch
 from huggingface_hub import HfApi, hf_hub_download
 from metatomic.torch import AtomisticModel
+from metatomic.torch.o3 import SymmetrizedModel
 from metatrain.llpr import LLPRUncertaintyModel
 from metatrain.utils.io import load_model as load_metatrain_model
 from metatrain.utils.wrapper import MetatrainModel
@@ -228,6 +229,17 @@ def without_uncertainties(model: MetatrainModel) -> MetatrainModel:
     return model
 
 
+def symmetrize_model(
+    model: AtomisticModel, rotational_average: Union[bool, Mapping[str, Any]]
+) -> AtomisticModel:
+    """Average the outputs of ``model`` over rotations, with the options of
+    ``SymmetrizedModel.wrap`` or the default ones for ``True``."""
+    options = {} if isinstance(rotational_average, bool) else rotational_average
+    # The default grid of `SymmetrizedModel` depends on the outputs of the model. For
+    # the ones without non-conservative outputs, it only has symmetries of cubic cells.
+    return SymmetrizedModel.wrap(model, **{"max_angular_momentum_grid": 5, **options})
+
+
 def _get_upet_exported_atomistic_model(
     model: Optional[str] = None,
     size: Optional[str] = None,
@@ -314,6 +326,7 @@ def save_upet(
     version: Optional[Union[str, Version]] = "latest",
     checkpoint_path: Optional[Union[str, Path]] = None,
     output: Optional[Union[str, Path]] = None,
+    rotational_average: Union[bool, Mapping[str, Any]] = False,
 ):
     """
     Save the UPET model to a TorchScript file. These files can be used with
@@ -324,7 +337,10 @@ def save_upet(
     :param version: UPET version to use. Defaults to the latest stable version.
     :param checkpoint_path: path to a checkpoint file to load the model from.
     :param output: path for the output model. Defaults to "{model}-{size}-v{version}.pt"
-        or "model.pt" for non-standard checkpoint names.
+        or "model.pt" for non-standard checkpoint names, with "-symmetrized" before the
+        extension when using ``rotational_average``.
+    :param rotational_average: average the outputs of the saved model over rotations,
+        with the same options as :py:class:`upet.ase.UPETCalculator`.
     """
     if checkpoint_path is None and model is not None:
         size, version = upet_resolve_model(model, size, str(version or "latest"))
@@ -332,11 +348,15 @@ def save_upet(
     exported_model = _get_upet_exported_atomistic_model(
         model=model, size=size, version=version, checkpoint_path=checkpoint_path
     )
+    if rotational_average:
+        exported_model = symmetrize_model(exported_model, rotational_average)
 
     if output is None:
         if checkpoint_path is not None:
             model, size, version = parse_checkpoint_filename(str(checkpoint_path))
         name = f"{model}-{size}-v{version}" if model else "model"
+        if rotational_average:
+            name += "-symmetrized"
         output = f"{name}.pt"
 
     exported_model.to("cpu").save(output)

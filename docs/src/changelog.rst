@@ -12,6 +12,14 @@ Unreleased changes
   with uncertainties, such as ``variants={"energy": "nsp"}`` for PET-MAD v2.0.0 (#180).
 - Fixed the default file name of :py:func:`~upet.save_upet` containing ``latest``
   instead of the version of the model (#180).
+- Added a ``rotational_average`` option to :py:class:`~upet.ase.UPETCalculator` and
+  :py:func:`~upet.save_upet`, so that averaged models can also be saved for other
+  engines. The energy uncertainty and ensemble are now averaged as well (#178, #180).
+- ``forces_rot_std`` and ``stress_rot_std`` are now root mean squares over the Cartesian
+  components, and only available for non-conservative forces and stress.
+- Deprecated ``rotational_average_order`` and ``rotational_average_batch_size``. They
+  now use a finer grid for the same order: the previous one underestimated
+  ``energy_rot_std`` for cubic crystals.
 - Updated to ``metatrain`` v2026.5. ``pet-mols-s`` now only accepts the 12
   elements it was trained on.
 - The non-conservative uncertainties and ensembles of PET-MAD v1.6.0 now raise a

@@ -92,10 +92,13 @@ error with respect to the target electronic structure method. Hence:
   shows that the impact of non-equivariance on observables is often
   negligible. Proceed to the next two points **only** if you believe you
   are seeing effects due to non-equivariance.
-- For MD, activate random frame averaging (a tutorial is coming).
-- For geometry optimization, use a symmetrized calculator (see the
-  ``rotational_average_order`` parameter in the ASE calculator,
-  documented at :ref:`usage_ase`).
+- For MD, evaluate the model in a new random orientation at every step, with
+  ``rotational_average={"max_angular_momentum_grid": 0, "random_transformation": True}``
+  in the ASE calculator.
+- For geometry optimization, average the predictions over many orientations with
+  ``rotational_average=True``.
+
+See :ref:`ase-rotational-averaging` for all the options.
 
 
 **Q: The XL models are huge!**
