@@ -66,6 +66,7 @@ class UPETCalculator(ase.calculators.calculator.Calculator):
         num_neighbors: Optional[int] = None,
         device: Optional[str] = None,
         non_conservative: Union[bool, Literal["forces", "stress"]] = False,
+        do_gradients_with_energy: bool = True,
         uncertainty_threshold: Optional[float] = 0.1,
         check_consistency: bool = False,
     ):
@@ -153,6 +154,9 @@ class UPETCalculator(ase.calculators.calculator.Calculator):
             - PET-MAD models with version < 1.1.0
             - PET-SPICE models
             - PET-MOLS models
+        :param do_gradients_with_energy: By default, energy requests also compute
+            and cache forces and stress. Set to ``False`` for energy-only workloads.
+            Requesting forces or stress later will require another evaluation.
         :param uncertainty_threshold: threshold for the atomic energy uncertainty in
             eV. The calculator warns whenever the predicted atomic energy uncertainty
             exceeds this value, which is a useful signal that the structure is far
@@ -308,6 +312,7 @@ class UPETCalculator(ase.calculators.calculator.Calculator):
             device=device,
             variants=variants,
             non_conservative=non_conservative,
+            do_gradients_with_energy=do_gradients_with_energy,
             uncertainty_threshold=uncertainty_threshold,
         )
         self.implemented_properties = self.calculator.implemented_properties

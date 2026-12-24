@@ -35,6 +35,30 @@ def test_basic_usage(model_name):
         assert virial.shape == (6,)
 
 
+@pytest.mark.parametrize("non_conservative", [False, True])
+def test_do_gradients_with_energy(non_conservative):
+    atoms = bulk("Si", cubic=True, a=5.43, crystalstructure="diamond")
+    atoms.rattle(0.05)
+    options = dict(
+        model="pet-mad-xs",
+        version="1.6.0",
+        device="cpu",
+        non_conservative=non_conservative,
+    )
+    atoms.calc = UPETCalculator(**options)
+    energy = atoms.get_potential_energy()
+    assert {"forces", "stress"} <= atoms.calc.results.keys()
+    forces = atoms.get_forces()
+    stress = atoms.get_stress()
+
+    atoms.calc = UPETCalculator(**options, do_gradients_with_energy=False)
+    assert atoms.get_potential_energy() == pytest.approx(energy, abs=1e-5)
+    assert "forces" not in atoms.calc.results
+    assert "stress" not in atoms.calc.results
+    assert atoms.get_forces() == pytest.approx(forces, abs=1e-5)
+    assert atoms.get_stress() == pytest.approx(stress, abs=1e-5)
+
+
 def test_info_change_invalidates_cache():
     atoms = molecule("H2O", vacuum=5.0)
     atoms.calc = UPETCalculator(model="pet-omol-s", device="cpu")
